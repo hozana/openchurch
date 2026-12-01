@@ -14,6 +14,7 @@ enum FieldPlace: string
     public const TYPES = [
         self::NAME->value => Types::STRING,
         self::TYPE->value => PlaceType::class,
+        self::IS_PARISH_CHURCH->value => Types::BOOLEAN,
         self::WEBSITE->value => Types::STRING,
         self::CAPACITY->value => Types::STRING,
         self::ADDRESS->value => Types::STRING,
@@ -38,6 +39,8 @@ enum FieldPlace: string
 
     case NAME = 'name';
     case TYPE = 'type';
+    /** Whether the place is the parish church of its parish: independent of the type, a cathedral can be one */
+    case IS_PARISH_CHURCH = 'isParishChurch';
     case WEBSITE = 'website';
     case CAPACITY = 'capacity';
     case ADDRESS = 'address';

@@ -45,10 +45,12 @@ final readonly class FieldService
     public function upsertFields(Place|Community $entity, array $fieldPayloads, ?Agent $agent = null): void
     {
         $agent ??= $this->authenticatedAgent();
+        $writtenNames = [];
 
         foreach ($fieldPayloads as $fieldPayload) {
             $enumValue = self::fieldName($entity, $fieldPayload->name);
             $this->maybeTransformAlias($entity, $enumValue, $fieldPayload);
+            $writtenNames[] = $enumValue;
             $field = $entity->getFieldByNameAndAgent($enumValue, $agent);
             $previousState = $field instanceof Field ? self::state($field) : null;
             $field ??= $this->create($entity, $agent);
@@ -78,6 +80,28 @@ final readonly class FieldService
             if (self::state($field) !== $previousState) {
                 $field->touch();
             }
+        }
+
+        if ($entity instanceof Place) {
+            $this->ensureValidPlace($entity, $writtenNames);
+        }
+    }
+
+    /**
+     * Checks the rules of a place that only hold once all the fields are applied, when the written fields are
+     * involved: an unrelated write doesn't fail because of an existing inconsistency.
+     *
+     * @param list<FieldCommunity|FieldPlace> $writtenNames
+     */
+    private function ensureValidPlace(Place $place, array $writtenNames): void
+    {
+        if (!array_any($writtenNames, static fn (FieldCommunity|FieldPlace $name): bool => in_array($name, Place::PARISH_CHURCH_FIELDS, true))) {
+            return;
+        }
+
+        $violations = $this->validator->validate($place, groups: [Place::WRITE_GROUP]);
+        if (count($violations) > 0) {
+            throw new ValidationException($violations);
         }
     }
 

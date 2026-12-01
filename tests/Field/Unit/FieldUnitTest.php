@@ -159,4 +159,36 @@ final class FieldUnitTest extends KernelTestCase
         self::assertCount(1, $violations);
         self::assertSame(sprintf('Field type does not accept value toto (accepted values: %s)', implode(', ', array_column(PlaceType::cases(), 'value'))), $violations->get(0)->getMessage());
     }
+
+    public function testABooleanFieldOnlyAcceptsBooleans(): void
+    {
+        $field = DummyFieldFactory::new()->withoutPersisting()->create([
+            'place' => DummyPlaceFactory::new()->withoutPersisting()->create(),
+            'name' => FieldPlace::IS_PARISH_CHURCH->value,
+            'value' => 'yes',
+        ]);
+        $violations = $this->validator->validate($field);
+
+        self::assertCount(1, $violations);
+        self::assertSame('Field isParishChurch expected value of type boolean', $violations->get(0)->getMessage());
+
+        $field->value = 1;
+        self::assertCount(1, $this->validator->validate($field));
+
+        $field->value = true;
+        self::assertCount(0, $this->validator->validate($field));
+    }
+
+    public function testFalseIsABooleanValue(): void
+    {
+        $field = new Field();
+        $field->place = DummyPlaceFactory::new()->withoutPersisting()->create();
+        $field->name = FieldPlace::IS_PARISH_CHURCH->value;
+        $field->value = false;
+        $field->applyValue();
+
+        self::assertSame('boolVal', Field::getPropertyName(FieldPlace::IS_PARISH_CHURCH));
+        self::assertFalse($field->boolVal);
+        self::assertFalse($field->getValue());
+    }
 }
