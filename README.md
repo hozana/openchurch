@@ -22,7 +22,7 @@ This project uses Symfony with Api-Platform. Make sure to have docker installed 
 3. Build the containers: `docker compose build`
 4. Run the containers: `docker compose up`
 5. You can navigate to https://api.openchurch.local/api/docs to see the doc. You can also go to https://api.openchurch.local/dashboard in order to see the importation of data status.
-6. Once data have been imported (or whenever you want) you can run the command `bin/console app:index:communities` from the backend container in order to index all communities to elastic.
+6. Once data have been imported (or whenever you want) you can run the commands `bin/console app:index:communities` and `bin/console app:index:places` from the backend container in order to index all communities and places to elastic.
 7. You are ready to query the API
 
 ### Docker
@@ -30,6 +30,8 @@ If you need to ssh into a container, run `docker compose exec <service> bash` wh
 
 ### Elastic
 To index communities (parishes and dioceses stored in the database), run from the `backend container`: `bin/console app:index:communities`
+
+To index places (the located places, searched by distance), run: `bin/console app:index:places`. Writes keep this index up to date, the synchro's included: the command is only needed to initialize it, or after a change of its mapping.
 
 ## API documentation
 

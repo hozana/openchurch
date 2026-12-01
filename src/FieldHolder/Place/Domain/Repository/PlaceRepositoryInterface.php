@@ -24,6 +24,11 @@ interface PlaceRepositoryInterface extends RepositoryInterface
 
     public function addSelectField(): static;
 
+    /** Also loads the communities the fields point to: requires addSelectField() */
+    public function addSelectParentCommunities(): static;
+
+    public function sortById(): static;
+
     // The filters below are optional: a null value leaves the query unchanged.
 
     public function withWikidataId(?int $value): static;
@@ -34,4 +39,13 @@ interface PlaceRepositoryInterface extends RepositoryInterface
     public function withWikidataIds(?array $wikidataIds): static;
 
     public function withParentCommunityId(?Uuid $parentId): static;
+
+    /**
+     * The places some agent attaches to one of the communities.
+     *
+     * Beware: as with the filters above, an empty list leaves the query unchanged, it selects every place.
+     *
+     * @param array<Uuid> $parentIds
+     */
+    public function withParentCommunityIds(array $parentIds): static;
 }
