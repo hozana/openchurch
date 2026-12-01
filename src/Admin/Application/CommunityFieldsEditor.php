@@ -196,8 +196,7 @@ final readonly class CommunityFieldsEditor
      */
     private static function missingNameErrors(array $inputs): array
     {
-        foreach ($inputs as $input) {
-            if (FieldCommunity::NAME === $input->name && null !== $input->value) {
+if (FieldCommunity::NAME === $input->name && is_string($input->value) && '' !== trim($input->value)) {
                 return [];
             }
         }
