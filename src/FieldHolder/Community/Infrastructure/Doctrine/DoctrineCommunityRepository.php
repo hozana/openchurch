@@ -11,6 +11,7 @@ use App\Shared\Infrastructure\Doctrine\DoctrineRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query\Expr\Join;
 use Doctrine\ORM\QueryBuilder;
+use SortDirection;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -172,7 +173,7 @@ final class DoctrineCommunityRepository extends DoctrineRepository implements Co
         return $this->sort(static function (QueryBuilder $qb): void {
             $qb->leftJoin('community.fields', 'sort_name_fields', Join::WITH, 'sort_name_fields.name = :name')
                 ->setParameter('name', 'name')
-                ->addOrderBy('sort_name_fields.stringVal', 'ASC')
+                ->addOrderBy('sort_name_fields.stringVal', SortDirection::Ascending)
             ;
         });
     }

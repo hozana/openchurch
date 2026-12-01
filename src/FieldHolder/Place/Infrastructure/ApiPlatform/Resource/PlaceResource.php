@@ -11,8 +11,8 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use ApiPlatform\Metadata\QueryParameter;
 use App\Field\Domain\Model\Field;
-use App\Field\Infrastructure\ApiPlatform\Filter\FieldParentCommunityIdFilter;
 use App\FieldHolder\Place\Domain\Model\Place;
 use App\FieldHolder\Place\Infrastructure\ApiPlatform\Input\PlaceWikidataInput;
 use App\FieldHolder\Place\Infrastructure\ApiPlatform\State\Processor\CreatePlaceProcessor;
@@ -53,10 +53,11 @@ use Symfony\Component\Uid\Uuid;
     new GetCollection(
         uriTemplate: '/places',
         normalizationContext: ['groups' => ['places']],
-        filters: [
-            FieldParentCommunityIdFilter::class,
-        ],
         provider: PlaceCollectionProvider::class,
+        // Documentation only: PlaceCollectionProvider reads the value from the query string
+        parameters: [
+            'parentCommunityId' => new QueryParameter(schema: ['type' => 'string'], description: 'Id (uuid) of the parent community'),
+        ],
     ),
 ], cacheHeaders: [
     'public' => true,
