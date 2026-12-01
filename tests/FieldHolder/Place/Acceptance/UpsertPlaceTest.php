@@ -113,10 +113,10 @@ final class UpsertPlaceTest extends AcceptanceTestHelper
         ]), HttpFoundationResponse::HTTP_OK);
 
         self::assertCount(2, $placeRepository);
-        self::assertEquals($response, [
+        self::assertEquals([
             9999999 => 'Updated',
             8888888 => 'Inserted',
-        ]);
+        ], $response);
     }
 
     public function testShouldPassWhenProvidingParentCommunities(): void
@@ -203,10 +203,10 @@ final class UpsertPlaceTest extends AcceptanceTestHelper
 
         $insertedField = $place->getMostTrustableFieldByName(FieldPlace::PARENT_COMMUNITIES);
         self::assertCount(2, $placeRepository);
-        self::assertEquals($response, [880099 => 'Inserted']);
-        self::assertEquals($insertedField->name, FieldPlace::PARENT_COMMUNITIES->value);
+        self::assertEquals([880099 => 'Inserted'], $response);
+        self::assertEquals(FieldPlace::PARENT_COMMUNITIES->value, $insertedField->name);
         $this->assertInstanceOf(Field::class, $insertedField);
-        self::assertEquals($insertedField->getValue(), [$parentCommunity]);
+        self::assertEquals([$parentCommunity], $insertedField->getValue());
     }
 
     public function testShouldInsertWhenProvidingParentWikidataIds(): void
@@ -303,7 +303,7 @@ final class UpsertPlaceTest extends AcceptanceTestHelper
         $insertedField = $place->getMostTrustableFieldByName(FieldPlace::PARENT_COMMUNITIES);
         self::assertCount(1, $placeRepository);
         self::assertEquals($response, [$fieldWikidataPlace->getValue() => 'Inserted']);
-        self::assertEquals($insertedField->name, FieldPlace::PARENT_COMMUNITIES->value);
+        self::assertEquals(FieldPlace::PARENT_COMMUNITIES->value, $insertedField->name);
         $this->assertInstanceOf(Field::class, $insertedField);
         self::assertEquals($insertedField->getValue(), $parentCommunities);
     }
@@ -401,7 +401,7 @@ final class UpsertPlaceTest extends AcceptanceTestHelper
         self::assertEquals([$fieldWikidataPlace->getValue() => 'Updated'], $response);
         self::assertCount(1, $parentCommunities);
         $this->assertInstanceOf(Field::class, $updatedField);
-        self::assertEquals($updatedField->getValue(), [$community]);
+        self::assertEquals([$community], $updatedField->getValue());
     }
 
     public function testShouldErrorIfParentWikidataIdsNotFound(): void
@@ -470,7 +470,7 @@ final class UpsertPlaceTest extends AcceptanceTestHelper
 
         self::assertNull($placeRepository->withWikidataId(147258369)->asCollection()[0]);
         self::assertCount(0, $placeRepository);
-        self::assertEquals($response, [147258369 => 'Field parentWikidataId 999778 not found']);
+        self::assertEquals([147258369 => 'Field parentWikidataId 999778 not found'], $response);
     }
 
     public function testShouldErrorIfFieldNameNotValid(): void
@@ -523,10 +523,10 @@ final class UpsertPlaceTest extends AcceptanceTestHelper
         ]), HttpFoundationResponse::HTTP_OK);
 
         self::assertCount(1, $placeRepository);
-        self::assertEquals($response, [
+        self::assertEquals([
             147258369 => 'Inserted',
             123456 => 'Field toto: invalid field name',
-        ]);
+        ], $response);
     }
 
     public function testShouldErrorIfFieldValueNotValid(): void
@@ -650,9 +650,9 @@ final class UpsertPlaceTest extends AcceptanceTestHelper
         ]), HttpFoundationResponse::HTTP_OK);
 
         self::assertCount(1, $placeRepository);
-        self::assertEquals($response, [
+        self::assertEquals([
             8888888 => 'Found duplicate for field messesInfoId with value messeInfoId',
-        ]);
+        ], $response);
     }
 
     /**
@@ -706,7 +706,7 @@ final class UpsertPlaceTest extends AcceptanceTestHelper
             ],
         ]), HttpFoundationResponse::HTTP_OK);
 
-        self::assertEquals($response, [9999999 => 'Updated']);
+        self::assertEquals([9999999 => 'Updated'], $response);
         self::assertCount(1, $placeRepository, 'the existing place must be updated, not duplicated');
     }
 }

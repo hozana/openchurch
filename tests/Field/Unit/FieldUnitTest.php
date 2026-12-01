@@ -6,6 +6,7 @@ namespace App\Tests\Field\Unit;
 
 use App\Field\Domain\Enum\FieldCommunity;
 use App\Field\Domain\Enum\FieldPlace;
+use App\Field\Domain\Model\Field;
 use App\FieldHolder\Place\Domain\Enum\PlaceType;
 use App\Tests\Field\DummyFactory\DummyFieldFactory;
 use App\Tests\FieldHolder\Community\DummyFactory\DummyCommunityFactory;
@@ -132,6 +133,18 @@ final class FieldUnitTest extends KernelTestCase
         ]);
         $violations = $this->validator->validate($field);
         self::assertSame('Field replaces expected value of type Place[]', $violations->get(0)->getMessage());
+    }
+
+    public function testReadsThePlacesAPlaceReplaces(): void
+    {
+        $replaced = DummyPlaceFactory::new()->withoutPersisting()->create();
+        $field = new Field();
+        $field->place = DummyPlaceFactory::new()->withoutPersisting()->create();
+        $field->name = FieldPlace::REPLACES->value;
+        $field->value = [$replaced];
+        $field->applyValue();
+
+        self::assertSame([$replaced], $field->getValue());
     }
 
     public function testShouldFailIfValueNotInArray(): void

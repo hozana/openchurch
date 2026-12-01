@@ -105,7 +105,7 @@ final readonly class CommunityFieldsEditor
             $adminField = $parish->getFieldByNameAndAgent($input->name, $agent);
 
             if (null === $input->value) {
-                if (null !== $adminField) {
+                if ($adminField instanceof Field) {
                     $this->removeField($parish, $adminField);
                     ++$changes;
                 }
@@ -113,7 +113,7 @@ final readonly class CommunityFieldsEditor
                 continue;
             }
 
-            if (null !== $adminField && AdminFieldState::of($adminField)->equals($input->state())) {
+            if ($adminField instanceof Field && AdminFieldState::of($adminField)->equals($input->state())) {
                 continue;
             }
 
@@ -175,8 +175,8 @@ final readonly class CommunityFieldsEditor
             }
 
             $label = AdminCommunityFields::label($input->name);
-            if (null === $input->value && null !== $input->explanation && null === $parish->getFieldByNameAndAgent($input->name, $agent)) {
-                $errors[] = sprintf('« %s » : une explication ne peut accompagner qu\'une valeur.', $label);
+            if (null === $input->value && null !== $input->explanation && !$parish->getFieldByNameAndAgent($input->name, $agent) instanceof Field) {
+                $errors[] = sprintf("« %s » : une explication ne peut accompagner qu'une valeur.", $label);
             }
 
             $errors = [...$errors, ...$this->relationErrors($parish, $input)];
@@ -213,7 +213,7 @@ final readonly class CommunityFieldsEditor
     private function relationErrors(Community $parish, AdminFieldInput $input): array
     {
         $expectedType = self::expectedRelatedType($input->name);
-        if (null === $expectedType || null === $input->value) {
+        if (!$expectedType instanceof CommunityType || null === $input->value) {
             return [];
         }
 
@@ -231,7 +231,7 @@ final readonly class CommunityFieldsEditor
         $errors = [];
         foreach ($related as $community) {
             if ($expectedType->value !== $community->getMostTrustableFieldByName(FieldCommunity::TYPE)?->getValue()) {
-                $errors[] = sprintf('« %s » : « %s » n\'est pas %s.', $label, CommunityLabeler::label($community), self::typeName($expectedType));
+                $errors[] = sprintf("« %s » : « %s » n'est pas %s.", $label, CommunityLabeler::label($community), self::typeName($expectedType));
             }
         }
 

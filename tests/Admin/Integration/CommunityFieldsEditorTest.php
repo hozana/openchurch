@@ -148,7 +148,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
         } catch (CommunityFieldsRejectedException $e) {
             self::assertSame([
                 '« Nom » : obligatoire pour créer une paroisse.',
-                '« Email » : une explication ne peut accompagner qu\'une valeur.',
+                "« Email » : une explication ne peut accompagner qu'une valeur.",
             ], $e->errors);
         }
     }
@@ -175,7 +175,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
     public function testCreatedParishParentMustBeADiocese(): void
     {
         $this->expectException(CommunityFieldsRejectedException::class);
-        $this->expectExceptionMessage('« Diocèse » : « Paroisse du Haillon » n\'est pas un diocèse.');
+        $this->expectExceptionMessage("« Diocèse » : « Paroisse du Haillon » n'est pas un diocèse.");
 
         $this->editor->create($this->adminUser, [
             new AdminFieldInput(FieldCommunity::NAME, 'Paroisse de la Chapelle'),
@@ -325,7 +325,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
             ]);
             self::fail('A deleted parish must not replace others');
         } catch (CommunityFieldsRejectedException $e) {
-            self::assertSame(['« Remplace » : une paroisse supprimée ne peut pas en remplacer d\'autres.'], $e->errors);
+            self::assertSame(["« Remplace » : une paroisse supprimée ne peut pas en remplacer d'autres."], $e->errors);
         }
 
         self::assertNull($this->reload($remy)->getMostTrustableFieldByName(FieldCommunity::STATE), 'Nothing is written');
@@ -481,7 +481,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
     public function testExplanationAloneIsRejected(): void
     {
         $this->expectException(CommunityFieldsRejectedException::class);
-        $this->expectExceptionMessage('« Email » : une explication ne peut accompagner qu\'une valeur.');
+        $this->expectExceptionMessage("« Email » : une explication ne peut accompagner qu'une valeur.");
 
         $this->editor->apply($this->parish, $this->adminUser, [new AdminFieldInput(FieldCommunity::CONTACT_EMAIL, null, 'https://haillon.example')]);
     }
@@ -514,8 +514,8 @@ final class CommunityFieldsEditorTest extends KernelTestCase
     {
         yield 'parish as its own parent' => [FieldCommunity::PARENT_COMMUNITY_ID, static fn (self $test) => (string) $test->parish->id?->toString(), '« Diocèse » : une paroisse ne peut pas se désigner elle-même.'];
         yield 'uppercase id of the parish itself' => [FieldCommunity::REPLACES, static fn (self $test) => [strtoupper((string) $test->parish->id?->toString())], '« Remplace » : une paroisse ne peut pas se désigner elle-même.'];
-        yield 'parish as parent' => [FieldCommunity::PARENT_COMMUNITY_ID, static fn (self $test) => (string) $test->createCommunity(CommunityType::PARISH, 'Paroisse voisine')->id?->toString(), '« Diocèse » : « Paroisse voisine » n\'est pas un diocèse.'];
-        yield 'diocese as replaced parish' => [FieldCommunity::REPLACES, static fn (self $test) => [(string) $test->diocese->id?->toString()], '« Remplace » : « Diocèse de Nantes » n\'est pas une paroisse.'];
+        yield 'parish as parent' => [FieldCommunity::PARENT_COMMUNITY_ID, static fn (self $test) => (string) $test->createCommunity(CommunityType::PARISH, 'Paroisse voisine')->id?->toString(), "« Diocèse » : « Paroisse voisine » n'est pas un diocèse."];
+        yield 'diocese as replaced parish' => [FieldCommunity::REPLACES, static fn (self $test) => [(string) $test->diocese->id?->toString()], "« Remplace » : « Diocèse de Nantes » n'est pas une paroisse."];
         yield 'unknown id which is not a v7 uuid' => [FieldCommunity::REPLACES, static fn () => [Uuid::v4()->toString()], '« Remplace » : communauté introuvable.'];
     }
 

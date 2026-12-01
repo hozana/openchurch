@@ -50,7 +50,7 @@ final readonly class FieldService
             $enumValue = self::fieldName($entity, $fieldPayload->name);
             $this->maybeTransformAlias($entity, $enumValue, $fieldPayload);
             $field = $entity->getFieldByNameAndAgent($enumValue, $agent);
-            $previousState = null !== $field ? self::state($field) : null;
+            $previousState = $field instanceof Field ? self::state($field) : null;
             $field ??= $this->create($entity, $agent);
             $value = $this->maybeTransformEntities($enumValue, $fieldPayload->value);
             if ($entity instanceof Community) {
@@ -99,7 +99,7 @@ final readonly class FieldService
     private function ensureUnique(Place|Community $entity, FieldPlace|FieldCommunity $enumValue, Field $field): void
     {
         if (null !== $field->value
-            && null !== $entity->id
+            && $entity->id instanceof Uuid
             && in_array($field->name, Field::UNIQUE_CONSTRAINTS, true)
             && $this->fieldRepo->existOusideOf($entity->id, $enumValue, $field->value)
         ) {

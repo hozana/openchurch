@@ -162,7 +162,8 @@ class Field
             ?? $this->datetimeVal
             ?? $this->dateVal
             ?? $this->communityVal
-            ?? $this->communitiesVal->toArray()
+            // An empty collection is no value: fall through, so that a Place[] field doesn't read as an empty Community[]
+            ?? ($this->communitiesVal->isEmpty() ? null : $this->communitiesVal->toArray())
             ?? $this->placeVal
             ?? $this->placesVal->toArray();
     }
@@ -171,7 +172,7 @@ class Field
     public function validate(ExecutionContextInterface $context, mixed $payload): void
     {
         // Ensure either community or place is set, not none, not both
-        if (!(null !== $this->community xor null !== $this->place)) {
+        if (!($this->community instanceof Community xor $this->place instanceof Place)) {
             $context->buildViolation('Field must be attached to a community or a place, not none, not both')
                 ->atPath('community')
                 ->addViolation()
@@ -245,7 +246,7 @@ class Field
      */
     private function validateSingleReplacement(ExecutionContextInterface $context): void
     {
-        if (FieldCommunity::REPLACES->value !== $this->name || null === $this->community || !is_array($this->value)) {
+        if (FieldCommunity::REPLACES->value !== $this->name || !$this->community instanceof Community || !is_array($this->value)) {
             return;
         }
 
@@ -266,8 +267,8 @@ class Field
     private function getTypeEnum(): FieldCommunity|FieldPlace|false|null
     {
         return match (true) {
-            null !== $this->community => FieldCommunity::tryFrom($this->name),
-            null !== $this->place => FieldPlace::tryFrom($this->name),
+            $this->community instanceof Community => FieldCommunity::tryFrom($this->name),
+            $this->place instanceof Place => FieldPlace::tryFrom($this->name),
             default => false, // Use false to avoid triggering "Field name is not acceptable" when neither community nor place is attached.
         };
     }

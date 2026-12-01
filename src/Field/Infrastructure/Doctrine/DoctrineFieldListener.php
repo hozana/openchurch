@@ -60,7 +60,7 @@ final class DoctrineFieldListener implements ResetInterface
         }
 
         // We only index community
-        if (null === $field->community || !in_array($field->name, self::INDEXED_FIELDS, true)) {
+        if (!$field->community instanceof Community || !in_array($field->name, self::INDEXED_FIELDS, true)) {
             return;
         }
 

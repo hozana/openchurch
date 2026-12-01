@@ -59,7 +59,7 @@ final readonly class CommunityLabeler
                 continue;
             }
 
-            $parentName = $withParent && null !== ($parent = self::parent($community)) ? self::name($parent) : null;
+            $parentName = $withParent && ($parent = self::parent($community)) instanceof Community ? self::name($parent) : null;
             $labels[$community->id->toString()] = self::label($community).(null !== $parentName ? ' — '.$parentName : '');
         }
 

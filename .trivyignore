@@ -3,4 +3,4 @@
 # composer.lock. They disappear once a FrankenPHP release rebuilds the binary with the fixed versions:
 # rescan on every base image bump and drop the lines that became useless.
 #
-# No entry as of FrankenPHP 1.13.1 (Go 1.27.2): the scan is clean without any ignore.
+# No entry as of FrankenPHP 1.13.6 (Go 1.27.4): the scan is clean without any ignore.

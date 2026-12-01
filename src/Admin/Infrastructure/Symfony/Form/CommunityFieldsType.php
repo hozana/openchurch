@@ -48,7 +48,7 @@ final class CommunityFieldsType extends AbstractType
 
     private const array LAST_INNER_ROW_ATTR = ['class' => 'pb-0'];
 
-    private const string REPLACES_HELP = 'Les paroisses sélectionnées sont supprimées (motif : dissoute) à l\'enregistrement. Retirer une paroisse de la liste la réactive.';
+    private const string REPLACES_HELP = "Les paroisses sélectionnées sont supprimées (motif : dissoute) à l'enregistrement. Retirer une paroisse de la liste la réactive.";
 
     public function __construct(
         private readonly CommunityLabeler $communityLabeler,

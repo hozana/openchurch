@@ -252,7 +252,7 @@ final class AdminParishTest extends WebTestCase
         $this->client->submit($form);
 
         self::assertResponseStatusCodeSame(422);
-        self::assertSelectorTextContains('#community-fields-form', '« Diocèse » : « Paroisse Sainte-Blandine » n\'est pas un diocèse.');
+        self::assertSelectorTextContains('#community-fields-form', "« Diocèse » : « Paroisse Sainte-Blandine » n'est pas un diocèse.");
         self::assertInputValueSame('community_fields[name][value]', 'Paroisse de la Chapelle', 'The input of the admin is kept');
         self::assertSame($communities, $this->communityCount());
     }
@@ -571,7 +571,7 @@ final class AdminParishTest extends WebTestCase
         $this->client->submit($form);
 
         self::assertResponseStatusCodeSame(422);
-        self::assertSelectorTextContains('.alert-danger', 'Rien n\'a été enregistré.');
+        self::assertSelectorTextContains('.alert-danger', "Rien n'a été enregistré.");
         self::assertSelectorTextContains('tr[data-field="deletionReason"]', 'Un motif de suppression est obligatoire pour une paroisse supprimée.');
         self::assertSelectorTextContains('tr[data-field="contactCity"]', 'Aucune valeur');
         self::assertInputValueSame('community_fields[contactCity][value]', 'Nantes', 'The input of the admin is kept');
@@ -628,7 +628,7 @@ final class AdminParishTest extends WebTestCase
             $this->scraperField(FieldCommunity::WIKIDATA_ID, random_int(1, 1_000_000_000)),
             ...$extraFields,
         ];
-        if (null !== $parent) {
+        if ($parent instanceof Community) {
             $fields[] = $this->scraperField(FieldCommunity::PARENT_COMMUNITY_ID, $parent);
         }
 

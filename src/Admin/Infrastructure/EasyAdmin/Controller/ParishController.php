@@ -152,7 +152,7 @@ final class ParishController extends AbstractController
         try {
             $changes = $this->fieldsEditor->apply($this->findParish($id), $this->adminUser(), [new AdminFieldInput($fieldName, null)]);
             if (0 === $changes) {
-                $this->flash('info', sprintf('Le champ « %s » n\'avait pas de valeur admin.', $label));
+                $this->flash('info', sprintf("Le champ « %s » n'avait pas de valeur admin.", $label));
             } else {
                 $this->flash('success', sprintf('La valeur admin du champ « %s » a été supprimée.', $label));
             }
@@ -226,7 +226,7 @@ final class ParishController extends AbstractController
     private function findParish(string $id): Community
     {
         $community = $this->communityRepo->ofId(Uuid::fromString($id));
-        if (null === $community || CommunityType::PARISH->value !== $community->getMostTrustableFieldByName(FieldCommunity::TYPE)?->getValue()) {
+        if (!$community instanceof Community || CommunityType::PARISH->value !== $community->getMostTrustableFieldByName(FieldCommunity::TYPE)?->getValue()) {
             throw $this->createNotFoundException(sprintf('Parish %s not found.', $id));
         }
 

@@ -102,7 +102,7 @@ final readonly class ParishReplacements
     public function apply(Community $parish, Agent $agent, ParishReplacementPlan $plan): void
     {
         if ([] !== $plan->designated && self::isDeleted($parish)) {
-            throw new CommunityFieldsRejectedException([sprintf('« %s » : une paroisse supprimée ne peut pas en remplacer d\'autres.', AdminCommunityFields::label(FieldCommunity::REPLACES))]);
+            throw new CommunityFieldsRejectedException([sprintf("« %s » : une paroisse supprimée ne peut pas en remplacer d'autres.", AdminCommunityFields::label(FieldCommunity::REPLACES))]);
         }
 
         foreach ($this->communityLabeler->load([...$plan->designated, ...$plan->released]) as $replaced) {
@@ -152,7 +152,7 @@ final readonly class ParishReplacements
 
     private static function isGivenByHand(?Field $field): bool
     {
-        return null !== $field && self::SOURCE !== $field->source;
+        return $field instanceof Field && self::SOURCE !== $field->source;
     }
 
     private static function isDeleted(Community $community): bool

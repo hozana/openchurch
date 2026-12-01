@@ -1,7 +1,7 @@
 # Single build file for every image of the project. Stages are selected with --target.
 #   python  : synchro scripts        elastic : search engine
 #   dev     : local PHP runtime      prod    : shipped PHP runtime
-# update : 2026-10-27
+# update : 2026-12-01
 
 ARG USER=www-data
 
@@ -60,7 +60,7 @@ RUN bin/elasticsearch-plugin install --batch analysis-icu
 # Runtime shared by dev and prod, kept as small as the
 # app allows.
 # ============================================
-FROM dunglas/frankenphp:1.13.1-php8.5-trixie AS base
+FROM dunglas/frankenphp:1.13.6-php8.5-trixie AS base
 LABEL org.opencontainers.image.authors="contact@hozana.org"
 
 ARG USER

@@ -53,6 +53,11 @@
       "symfony/flex": true,
       "symfony/runtime": true
     },
+    "audit": {
+      "ignore-abandoned": {
+        "doctrine/common": "Required by api-platform/doctrine-common, no replacement suggested: drop once API Platform stops depending on it"
+      }
+    },
     "sort-packages": true
   },
   "autoload": {

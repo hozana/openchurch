@@ -76,7 +76,7 @@ final readonly class ParishSearch
         return new ParishRow(
             id: $parish->id?->toString() ?? '',
             name: CommunityLabeler::name($parish),
-            dioceseName: null !== $parent ? CommunityLabeler::name($parent) : null,
+            dioceseName: $parent instanceof Community ? CommunityLabeler::name($parent) : null,
             zipcode: self::string($parish, FieldCommunity::CONTACT_ZIPCODE),
             state: $state,
             wikidataId: self::int($parish, FieldCommunity::WIKIDATA_ID),

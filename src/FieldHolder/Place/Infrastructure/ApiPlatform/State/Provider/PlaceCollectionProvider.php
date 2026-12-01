@@ -12,6 +12,7 @@ use App\Field\Domain\Enum\FieldCommunity;
 use App\FieldHolder\Place\Domain\Repository\PlaceRepositoryInterface;
 use App\FieldHolder\Place\Infrastructure\ApiPlatform\Resource\PlaceResource;
 use App\Shared\Domain\Cast;
+use App\Shared\Domain\Repository\PaginatorInterface;
 use App\Shared\Infrastructure\ApiPlatform\State\Paginator;
 use ArrayIterator;
 use Symfony\Component\Uid\Uuid;
@@ -65,7 +66,7 @@ final readonly class PlaceCollectionProvider implements ProviderInterface
             $resources[] = PlaceResource::fromModel($model);
         }
 
-        if (null !== $paginator = $models->paginator()) {
+        if (($paginator = $models->paginator()) instanceof PaginatorInterface) {
             return new Paginator(
                 new ArrayIterator($resources),
                 (float) $paginator->getCurrentPage(),

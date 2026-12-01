@@ -175,9 +175,9 @@ final class OfficialElasticSearchServiceTest extends ApiTestCase
         $dioceses = [
             'Diocèse de Fréjus-Toulon',
             'Diocèse de France',
-            'Diocèse d\'Autun, Chalon et Mâcon',
-            'Archidiocèse d\'Aix-en-Provence et Arles',
-            'Diocèse d\'Ajaccio',
+            "Diocèse d'Autun, Chalon et Mâcon",
+            "Archidiocèse d'Aix-en-Provence et Arles",
+            "Diocèse d'Ajaccio",
             'Archidiocèse de Montpellier',
         ];
 
@@ -205,10 +205,10 @@ final class OfficialElasticSearchServiceTest extends ApiTestCase
             ['dioceseName' => 'Diocèse de Valence', 'parishName' => 'Paroisse Notre-Dame-de-la-Valloire'],
             ['dioceseName' => 'Diocèse de Valence', 'parishName' => 'Paroisse Saint-Martin-de-la-Plaine-de-Valence'],
             ['dioceseName' => 'Archidiocèse de Paris', 'parishName' => "Paroisse Notre-Dame-d'Auteuil"],
-            ['dioceseName' => 'Archidiocèse de Paris', 'parishName' => 'Paroisse Notre-Dame-d\'Espérance'],
+            ['dioceseName' => 'Archidiocèse de Paris', 'parishName' => "Paroisse Notre-Dame-d'Espérance"],
             ['dioceseName' => 'Archidiocèse de Paris', 'parishName' => 'Paroisse Notre-Dame-de-Bonne-Nouvelle'],
             ['dioceseName' => '???', 'parishName' => "Paroisse de l'Oise"],
-            ['dioceseName' => 'Diocèse d\'Arles', 'parishName' => 'Paroisse de Fos-sur-Mer'],
+            ['dioceseName' => "Diocèse d'Arles", 'parishName' => 'Paroisse de Fos-sur-Mer'],
         ];
 
         $this->elasticHelper->bulkIndex(
@@ -253,13 +253,13 @@ final class OfficialElasticSearchServiceTest extends ApiTestCase
             ],
             'notre' => [
                 "Paroisse Notre-Dame-d'Auteuil",
-                'Paroisse Notre-Dame-d\'Espérance',
+                "Paroisse Notre-Dame-d'Espérance",
                 'Paroisse Notre-Dame-de-la-Valloire',
                 'Paroisse Notre-Dame-de-Bonne-Nouvelle',
             ],
             'notre dame' => [
                 "Paroisse Notre-Dame-d'Auteuil",
-                'Paroisse Notre-Dame-d\'Espérance',
+                "Paroisse Notre-Dame-d'Espérance",
                 'Paroisse Notre-Dame-de-la-Valloire',
                 'Paroisse Notre-Dame-de-Bonne-Nouvelle',
             ],
@@ -469,11 +469,11 @@ final class OfficialElasticSearchServiceTest extends ApiTestCase
     public function testDioceseSorting(): void
     {
         $dioceses = [
-            'Diocèse d\'Amiens',
-            'Diocèse d\'Aire et Dax',
-            'Diocèse d\'Autun, Chalon et Mâcon',
-            'Archidiocèse d\'Aix-en-Provence et Arles',
-            'Diocèse d\'Ajaccio',
+            "Diocèse d'Amiens",
+            "Diocèse d'Aire et Dax",
+            "Diocèse d'Autun, Chalon et Mâcon",
+            "Archidiocèse d'Aix-en-Provence et Arles",
+            "Diocèse d'Ajaccio",
             'Archidiocèse de Montpellier',
         ];
 
@@ -486,12 +486,12 @@ final class OfficialElasticSearchServiceTest extends ApiTestCase
 
         self::assertSame(
             [
-                'Archidiocèse d\'Aix-en-Provence et Arles',
+                "Archidiocèse d'Aix-en-Provence et Arles",
                 'Archidiocèse de Montpellier',
-                'Diocèse d\'Aire et Dax',
-                'Diocèse d\'Ajaccio',
-                'Diocèse d\'Amiens',
-                'Diocèse d\'Autun, Chalon et Mâcon',
+                "Diocèse d'Aire et Dax",
+                "Diocèse d'Ajaccio",
+                "Diocèse d'Amiens",
+                "Diocèse d'Autun, Chalon et Mâcon",
             ],
             $this->elasticService->searchDioceseIds('', 6, 0)
         );
