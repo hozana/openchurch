@@ -53,7 +53,7 @@ final readonly class CommunityFieldsEditor
         $agent = $adminUser->agent;
         $parish = new Community();
         $replacement = $this->replacements->plan($parish, $agent, $inputs);
-        $this->ensureApplicable($parish, $agent, $inputs, [...self::missingNameErrors($inputs), ...$this->replacements->errors($replacement)]);
+        $this->ensureApplicable($parish, $agent, $inputs, [...self::missingNameErrors($inputs), ...$this->replacements->errors($replacement, $agent)]);
         $this->communityRepo->add($parish);
 
         [$payloads] = $this->prepareChanges($parish, $agent, $inputs);
@@ -76,7 +76,7 @@ final readonly class CommunityFieldsEditor
     {
         $agent = $adminUser->agent;
         $replacement = $this->replacements->plan($parish, $agent, $inputs);
-        $this->ensureApplicable($parish, $agent, $inputs, $this->replacements->errors($replacement));
+        $this->ensureApplicable($parish, $agent, $inputs, $this->replacements->errors($replacement, $agent));
 
         $initialViolations = $this->violationMessages($parish);
         [$payloads, $changes] = $this->prepareChanges($parish, $agent, $inputs);
@@ -196,7 +196,8 @@ final readonly class CommunityFieldsEditor
      */
     private static function missingNameErrors(array $inputs): array
     {
-if (FieldCommunity::NAME === $input->name && is_string($input->value) && '' !== trim($input->value)) {
+        foreach ($inputs as $input) {
+            if (FieldCommunity::NAME === $input->name && is_string($input->value) && '' !== trim($input->value)) {
                 return [];
             }
         }

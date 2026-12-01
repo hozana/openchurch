@@ -269,6 +269,28 @@ final class CommunityFieldsEditorTest extends KernelTestCase
         self::assertSame(CommunityFieldsEditor::SOURCE, $state->source);
     }
 
+    public function testAParishWithAStateGivenByHandCannotBeDesignated(): void
+    {
+        $remy = $this->createCommunity(CommunityType::PARISH, 'Saint Remy des trois rivières');
+        $this->editor->apply($remy, $this->adminUser, [
+            new AdminFieldInput(FieldCommunity::STATE, CommunityState::ACTIVE->value, 'Confirmé par le diocèse'),
+        ]);
+
+        try {
+            $this->editor->apply($this->parish, $this->adminUser, [
+                new AdminFieldInput(FieldCommunity::REPLACES, [(string) $remy->id?->toString()]),
+            ]);
+            self::fail('Designating the parish would overwrite, then lose on release, the state given by hand');
+        } catch (CommunityFieldsRejectedException $e) {
+            self::assertSame(['« Remplace » : « Saint Remy des trois rivières » a une valeur « État » saisie à la main, à retirer avant de la désigner.'], $e->errors);
+        }
+
+        $state = $this->reload($remy)->getMostTrustableFieldByName(FieldCommunity::STATE);
+        self::assertSame(CommunityState::ACTIVE->value, $state?->getValue());
+        self::assertSame(CommunityFieldsEditor::SOURCE, $state->source);
+        self::assertCount(0, $this->reload($this->parish)->getFieldsByName(FieldCommunity::REPLACES));
+    }
+
     public function testADeletedParishCannotBeDesignated(): void
     {
         $merged = $this->createCommunity(CommunityType::PARISH, 'Saint Vigor au pays athisien', [

@@ -62,15 +62,31 @@ final readonly class ParishReplacements
 
     /**
      * Only parishes still alive can be designated: the ones that are already linked are deleted by their replacement.
+     * Nor can a parish whose state or deletion reason an admin gave by hand: the replacement would overwrite these
+     * values, and releasing the parish would then remove them instead of bringing them back.
      *
      * @return list<string>
      */
-    public function errors(ParishReplacementPlan $plan): array
+    public function errors(ParishReplacementPlan $plan, Agent $agent): array
     {
         $errors = [];
+        $label = AdminCommunityFields::label(FieldCommunity::REPLACES);
         foreach ($this->communityLabeler->load($plan->designated) as $community) {
             if (self::isDeleted($community)) {
-                $errors[] = sprintf('« %s » : « %s » est déjà supprimée.', AdminCommunityFields::label(FieldCommunity::REPLACES), CommunityLabeler::label($community));
+                $errors[] = sprintf('« %s » : « %s » est déjà supprimée.', $label, CommunityLabeler::label($community));
+
+                continue;
+            }
+
+            foreach ([FieldCommunity::STATE, FieldCommunity::DELETION_REASON] as $name) {
+                if (self::isGivenByHand($community->getFieldByNameAndAgent($name, $agent))) {
+                    $errors[] = sprintf(
+                        '« %s » : « %s » a une valeur « %s » saisie à la main, à retirer avant de la désigner.',
+                        $label,
+                        CommunityLabeler::label($community),
+                        AdminCommunityFields::label($name),
+                    );
+                }
             }
         }
 
@@ -132,6 +148,11 @@ final readonly class ParishReplacements
         // Leave $field->community set: the search index listener needs it to reindex the parish
         $replaced->fields->removeElement($field);
         $this->fieldRepo->remove($field);
+    }
+
+    private static function isGivenByHand(?Field $field): bool
+    {
+        return null !== $field && self::SOURCE !== $field->source;
     }
 
     private static function isDeleted(Community $community): bool
