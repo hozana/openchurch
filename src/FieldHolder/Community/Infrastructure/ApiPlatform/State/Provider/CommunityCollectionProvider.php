@@ -8,8 +8,10 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\Pagination\Pagination;
 use ApiPlatform\State\ProviderInterface;
 use App\Field\Domain\Enum\FieldCommunity;
+use App\FieldHolder\Community\Application\NearbyParishSearch;
 use App\FieldHolder\Community\Domain\Enum\CommunityType;
 use App\FieldHolder\Community\Domain\Exception\CommunityTypeNotProvidedException;
+use App\FieldHolder\Community\Domain\Exception\InvalidNearbySearchException;
 use App\FieldHolder\Community\Domain\Repository\CommunityRepositoryInterface;
 use App\FieldHolder\Community\Domain\Service\SearchServiceInterface;
 use App\FieldHolder\Community\Infrastructure\ApiPlatform\Resource\CommunityResource;
@@ -28,6 +30,7 @@ final readonly class CommunityCollectionProvider implements ProviderInterface
         private Pagination $pagination,
         private CommunityRepositoryInterface $communityRepo,
         private SearchServiceInterface $searchService,
+        private NearbyParishSearch $nearbyParishSearch,
     ) {
     }
 
@@ -49,6 +52,34 @@ final readonly class CommunityCollectionProvider implements ProviderInterface
         if ($this->pagination->isEnabled($operation, $context)) {
             $page = $this->pagination->getPage($context);
             $itemsPerPage = $this->pagination->getLimit($operation, $context);
+        }
+
+        $near = $filters['near'] ?? null;
+        $radius = $filters['radius'] ?? null;
+        if (null !== $near || null !== $radius) {
+            if (null === $near) {
+                throw new InvalidNearbySearchException('radius requires near');
+            }
+            if (!is_string($near) || (null !== $radius && !is_string($radius))) {
+                throw new InvalidNearbySearchException('near and radius take a single value');
+            }
+            if (CommunityType::PARISH->value !== $type) {
+                throw new InvalidNearbySearchException('near requires type=parish');
+            }
+            if (null !== $name || null !== $wikidataId || null !== $parentWikidataId) {
+                throw new InvalidNearbySearchException('near cannot be combined with name, wikidataId or parentWikidataId');
+            }
+            if (0 === $itemsPerPage) {
+                throw new InvalidNearbySearchException('itemsPerPage must be greater than 0');
+            }
+
+            $distances = $this->nearbyParishSearch->search(
+                $near,
+                $radius,
+                is_array($contactZipcodes) ? array_values(array_filter($contactZipcodes, is_string(...))) : [],
+            );
+
+            return $this->nearbyParishes($distances, $page, $itemsPerPage);
         }
 
         $parentCommunity = null;
@@ -106,5 +137,40 @@ final readonly class CommunityCollectionProvider implements ProviderInterface
         }
 
         return $resources;
+    }
+
+    /**
+     * Pages the results, in their order.
+     *
+     * @param array<string, ?float> $distances the distances in km, indexed by parish id
+     *
+     * @return Paginator<CommunityResource>|list<CommunityResource>
+     */
+    private function nearbyParishes(array $distances, ?int $page, ?int $itemsPerPage): Paginator|array
+    {
+        $ids = array_keys($distances);
+        $pageIds = null !== $page && null !== $itemsPerPage ? array_slice($ids, ($page - 1) * $itemsPerPage, $itemsPerPage) : $ids;
+
+        $resources = [];
+        // ofIds() keeps the order of the ids, and leaves the query unchanged without any
+        if ([] !== $pageIds) {
+            // With their fields, which the resources expose
+            foreach ($this->communityRepo->addSelectField()->ofIds(array_map(Uuid::fromString(...), $pageIds)) as $parish) {
+                $distance = $parish->id instanceof Uuid ? $distances[$parish->id->toString()] ?? null : null;
+                $resources[] = CommunityResource::fromModel($parish, $distance);
+            }
+        }
+
+        if (null === $page || null === $itemsPerPage) {
+            return $resources;
+        }
+
+        return new Paginator(
+            new ArrayIterator($resources),
+            $page,
+            $itemsPerPage,
+            max(1, ceil(count($ids) / $itemsPerPage)),
+            count($ids),
+        );
     }
 }

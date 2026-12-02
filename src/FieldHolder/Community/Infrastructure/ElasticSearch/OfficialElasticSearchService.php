@@ -5,11 +5,15 @@ namespace App\FieldHolder\Community\Infrastructure\ElasticSearch;
 use App\FieldHolder\Community\Domain\Enum\CommunityState;
 use App\FieldHolder\Community\Domain\Model\Community;
 use App\FieldHolder\Community\Domain\Repository\CommunityRepositoryInterface;
+use App\FieldHolder\Community\Domain\Service\NearbyParish;
 use App\FieldHolder\Community\Domain\Service\SearchHelperInterface;
 use App\FieldHolder\Community\Domain\Service\SearchResult;
 use App\FieldHolder\Community\Domain\Service\SearchServiceInterface;
+use App\FieldHolder\Place\Domain\Enum\PlaceState;
 use App\Shared\Domain\Enum\SearchIndex;
+use Elastic\Elasticsearch\Exception\ClientResponseException;
 use stdClass;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Uid\Uuid;
 
 class OfficialElasticSearchService implements SearchServiceInterface
@@ -278,6 +282,57 @@ class OfficialElasticSearchService implements SearchServiceInterface
             'from' => $offset,
             '_source' => false,  // We don't want the source, the _id will be enough
         ];
+    }
+
+    public function searchNearestParishes(float $latitude, float $longitude, float $radius, int $limit): array
+    {
+        $point = ['lat' => $latitude, 'lon' => $longitude];
+        $query = [
+            'query' => ['bool' => [
+                'filter' => [
+                    ['exists' => ['field' => 'parishId']],
+                    ['geo_distance' => ['distance' => "{$radius}km", 'location' => $point]],
+                ],
+                // Deleted places leave the index: in case a concurrent write left one
+                'must_not' => [['term' => ['state' => PlaceState::DELETED->value]]],
+            ]],
+            // The documents of a place share its distance: the parish id makes the order of the ties stable
+            'sort' => [
+                ['_geo_distance' => ['location' => $point, 'order' => 'asc', 'unit' => 'km']],
+                ['parishId' => ['order' => 'asc']],
+            ],
+            // A parish has a document per place: keep the nearest one
+            'collapse' => ['field' => 'parishId'],
+            'size' => $limit,
+            '_source' => false,
+        ];
+
+        try {
+            $results = $this->elasticSearchHelper->search(SearchIndex::PLACE, $query);
+        } catch (ClientResponseException $e) {
+            // No index yet: no place was written since the deployment, nor was app:index:places run
+            if (Response::HTTP_NOT_FOUND !== $e->getCode()) {
+                throw $e;
+            }
+
+            return [];
+        }
+
+        $hits = $results['hits'] ?? null;
+        $rows = is_array($hits) ? $hits['hits'] ?? null : null;
+        $parishes = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $fields = is_array($row) ? $row['fields'] ?? null : null;
+            $parishIds = is_array($fields) ? $fields['parishId'] ?? null : null;
+            $sort = is_array($row) ? $row['sort'] ?? null : null;
+            $parishId = is_array($parishIds) ? $parishIds[0] ?? null : null;
+            $distance = is_array($sort) ? $sort[0] ?? null : null;
+            if (is_string($parishId) && (is_float($distance) || is_int($distance))) {
+                $parishes[] = new NearbyParish($parishId, (float) $distance);
+            }
+        }
+
+        return $parishes;
     }
 
     public function findParish(string $id): ?Community
