@@ -6,7 +6,10 @@ namespace App\Admin\Application;
 
 use RuntimeException;
 
-final class CommunityFieldsRejectedException extends RuntimeException
+/**
+ * The values an admin gave to the fields of a parish or of a place were rejected: nothing was written.
+ */
+final class FieldsRejectedException extends RuntimeException
 {
     /**
      * @param list<string> $errors

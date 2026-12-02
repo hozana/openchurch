@@ -153,7 +153,7 @@ final class AdminPlaceTest extends WebTestCase
             ],
             self::groups($crawler),
         );
-        self::assertSelectorNotExists('tbody.without-parish a.action-edit');
+        self::assertSelectorNotExists('tbody.without-parish tr.parish a.action-edit', 'No parish to edit');
         self::assertSelectorNotExists('tr.more-places');
     }
 

@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace App\Admin\Application;
 
 use App\Admin\Domain\Model\Commune;
-use App\Field\Domain\Enum\FieldPlace;
 use App\FieldHolder\Community\Application\NearbyParishSearch;
 use App\FieldHolder\Community\Domain\Service\NearbyPlace;
 use App\FieldHolder\Community\Domain\Service\SearchServiceInterface;
-use App\FieldHolder\Place\Domain\Enum\PlaceType;
 use App\FieldHolder\Place\Domain\Model\Place;
 use App\FieldHolder\Place\Domain\Repository\PlaceRepositoryInterface;
 use Symfony\Component\Uid\Uuid;
@@ -147,13 +145,10 @@ final readonly class NearbyPlacesSearch
                 continue;
             }
 
-            $name = $place->getMostTrustableFieldByName(FieldPlace::NAME)?->getValue();
-            $type = $place->getMostTrustableFieldByName(FieldPlace::TYPE)?->getValue();
-            $placeType = is_string($type) ? PlaceType::tryFrom($type) : null;
             $rows[] = new NearbyPlaceRow(
                 id: $document->placeId,
-                name: is_string($name) ? $name : null,
-                typeLabel: null !== $placeType ? AdminPlaceTypes::label($placeType) : null,
+                name: PlaceLabeler::name($place),
+                typeLabel: PlaceLabeler::typeLabel($place),
                 isParishChurch: $place->isParishChurch(),
                 distance: $document->distance,
             );

@@ -5,6 +5,10 @@
 {% block page_title 'Lieux de culte' %}
 {% block content_title 'Lieux de culte' %}
 
+{% block page_actions %}
+    <twig:ea:Button htmlElement="a" href="{{ path('admin_place_new', listState) }}" color="primary" icon="fa fa-plus" class="action-new">Nouveau lieu</twig:ea:Button>
+{% endblock %}
+
 {% block main %}
     <form method="get" action="{{ path('admin_place_index') }}" class="row g-3 align-items-end mb-4" role="search">
         <div class="col-md-6">
@@ -67,7 +71,7 @@
                         </td>
                     </tr>
                     {% for place in group.places %}
-                        {{ _self.place_row(place) }}
+                        {{ _self.place_row(place, listState) }}
                     {% else %}
                         <tr class="no-place">
                             <td colspan="4" class="text-muted">
@@ -90,7 +94,7 @@
                         </th>
                     </tr>
                     {% for place in result.withoutParish.places %}
-                        {{ _self.place_row(place) }}
+                        {{ _self.place_row(place, listState) }}
                     {% endfor %}
                     {% if result.withoutParish.hiddenPlaceCount > 0 %}
                         <tr class="more-places">
@@ -114,7 +118,7 @@
     {% endif %}
 {% endblock %}
 
-{% macro place_row(place) %}
+{% macro place_row(place, listState) %}
     <tr class="place" data-place-id="{{ place.id }}">
         <td class="place-name">
             {% if place.isParishChurch %}
@@ -124,6 +128,8 @@
         </td>
         <td>{{ place.typeLabel ?? '—' }}</td>
         <td class="distance">{{ _self.distance(place.distance) }}</td>
-        <td></td>
+        <td class="actions">
+            <twig:ea:Button htmlElement="a" href="{{ path('admin_place_edit', {id: place.id}|merge(listState)) }}" size="sm" variant="ghost" icon="fa fa-pen" class="action-edit">Éditer</twig:ea:Button>
+        </td>
     </tr>
 {% endmacro %}

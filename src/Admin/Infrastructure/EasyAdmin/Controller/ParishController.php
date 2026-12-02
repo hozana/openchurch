@@ -8,16 +8,12 @@ use App\Admin\Application\AdminCommunityFields;
 use App\Admin\Application\AdminFieldInput;
 use App\Admin\Application\CommunityFieldsEditor;
 use App\Admin\Application\CommunityFieldsOverview;
-use App\Admin\Application\CommunityFieldsRejectedException;
 use App\Admin\Application\CommunityLabeler;
-use App\Admin\Application\FieldOverview;
+use App\Admin\Application\FieldsRejectedException;
 use App\Admin\Application\ParishSearch;
 use App\Admin\Application\ParishSearchPage;
-use App\Admin\Domain\Model\AdminUser;
 use App\Admin\Infrastructure\Symfony\Form\CommunityFieldsType;
 use App\Field\Domain\Enum\FieldCommunity;
-use App\Field\Domain\FieldValueNormalizer;
-use App\FieldHolder\Community\Domain\Enum\CommunityType;
 use App\FieldHolder\Community\Domain\Model\Community;
 use App\FieldHolder\Community\Domain\Repository\CommunityRepositoryInterface;
 use App\FieldHolder\Community\Domain\Service\SearchServiceInterface;
@@ -26,7 +22,6 @@ use Elastic\Elasticsearch\Exception\ElasticsearchException;
 use Elastic\Transport\Exception\TransportException;
 use LogicException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -40,6 +35,8 @@ use Symfony\Component\Uid\Uuid;
 #[AdminRoute('/parishes', name: 'parish')]
 final class ParishController extends AbstractController
 {
+    use AdminFieldsControllerTrait;
+
     private const string RESET_CSRF_TOKEN_ID = 'admin-reset-field';
 
     private const int AUTOCOMPLETE_SIZE = 20;
@@ -86,13 +83,13 @@ final class ParishController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             try {
-                $parish = $this->fieldsEditor->create($this->adminUser(), self::toInputs($form));
+                $parish = $this->fieldsEditor->create($this->adminUser(), self::toInputs($form, AdminCommunityFields::editable()));
                 $this->flash('success', 'La paroisse a été créée.');
 
                 return $this->redirectToRoute('admin_parish_edit', [
                     'id' => $parish->id?->toRfc4122() ?? throw new LogicException('A created parish has an id.'),
                 ] + self::listState($request));
-            } catch (CommunityFieldsRejectedException $e) {
+            } catch (FieldsRejectedException $e) {
                 self::addRejectionErrors($form, $e);
             }
         }
@@ -113,11 +110,11 @@ final class ParishController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             try {
-                $changes = $this->fieldsEditor->apply($parish, $this->adminUser(), self::toInputs($form));
+                $changes = $this->fieldsEditor->apply($parish, $this->adminUser(), self::toInputs($form, AdminCommunityFields::editable()));
                 $this->flash(0 === $changes ? 'info' : 'success', 0 === $changes ? 'Aucune modification.' : sprintf('%d champ(s) enregistré(s).', $changes));
 
                 return $this->redirectToRoute('admin_parish_edit', ['id' => $id] + self::listState($request));
-            } catch (CommunityFieldsRejectedException $e) {
+            } catch (FieldsRejectedException $e) {
                 self::addRejectionErrors($form, $e);
                 // The rejected changes were discarded: display the stored values next to the submitted ones
                 $parish = $this->findParish($id);
@@ -156,7 +153,7 @@ final class ParishController extends AbstractController
             } else {
                 $this->flash('success', sprintf('La valeur admin du champ « %s » a été supprimée.', $label));
             }
-        } catch (CommunityFieldsRejectedException $e) {
+        } catch (FieldsRejectedException $e) {
             $this->flash('danger', implode(' ', $e->errors));
         }
 
@@ -189,14 +186,6 @@ final class ParishController extends AbstractController
     }
 
     /**
-     * EasyAdmin renders flash messages as HTML: they must be escaped, since they can contain community names.
-     */
-    private function flash(string $type, string $message): void
-    {
-        $this->addFlash($type, htmlspecialchars($message, ENT_QUOTES));
-    }
-
-    /**
      * @param array<string, array{value: string|int|float|bool|list<string>|null, explanation: ?string}> $data
      */
     private function createFieldsForm(array $data, bool $requireName = false): FormInterface
@@ -208,39 +197,14 @@ final class ParishController extends AbstractController
         ]);
     }
 
-    private static function addRejectionErrors(FormInterface $form, CommunityFieldsRejectedException $e): void
-    {
-        foreach ($e->errors as $error) {
-            $form->addError(new FormError($error));
-        }
-    }
-
-    /**
-     * The response a form page is rendered with: unprocessable when the submitted form has errors.
-     */
-    private static function formResponse(FormInterface $form): Response
-    {
-        return new Response(status: $form->getErrors(true)->count() > 0 ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK);
-    }
-
     private function findParish(string $id): Community
     {
         $community = $this->communityRepo->ofId(Uuid::fromString($id));
-        if (!$community instanceof Community || CommunityType::PARISH->value !== $community->getMostTrustableFieldByName(FieldCommunity::TYPE)?->getValue()) {
+        if (!$community instanceof Community || !$community->isParish()) {
             throw $this->createNotFoundException(sprintf('Parish %s not found.', $id));
         }
 
         return $community;
-    }
-
-    private function adminUser(): AdminUser
-    {
-        $user = $this->getUser();
-        if (!$user instanceof AdminUser) {
-            throw new LogicException('The admin backend is only available to admin users.');
-        }
-
-        return $user;
     }
 
     /**
@@ -253,47 +217,5 @@ final class ParishController extends AbstractController
             'diocese' => $request->query->getString('diocese'),
             'page' => $request->query->getString('page'),
         ], static fn (string $value): bool => '' !== $value);
-    }
-
-    /**
-     * The edit form data: the values of the logged-in admin.
-     *
-     * @param list<FieldOverview> $fields
-     *
-     * @return array<string, array{value: string|int|float|bool|list<string>|null, explanation: ?string}>
-     */
-    private static function formData(array $fields): array
-    {
-        $data = [];
-        foreach ($fields as $field) {
-            if ($field->editable) {
-                $data[$field->name->value] = [
-                    'value' => $field->adminState->value,
-                    'explanation' => $field->adminState->explanation,
-                ];
-            }
-        }
-
-        return $data;
-    }
-
-    /**
-     * @return list<AdminFieldInput>
-     */
-    private static function toInputs(FormInterface $form): array
-    {
-        $inputs = [];
-        foreach (AdminCommunityFields::editable() as $name) {
-            $fieldForm = $form->get($name->value);
-            $explanation = $fieldForm->get('explanation')->getData();
-
-            $inputs[] = new AdminFieldInput(
-                $name,
-                FieldValueNormalizer::normalize($fieldForm->get('value')->getData()),
-                is_string($explanation) && '' !== $explanation ? $explanation : null,
-            );
-        }
-
-        return $inputs;
     }
 }

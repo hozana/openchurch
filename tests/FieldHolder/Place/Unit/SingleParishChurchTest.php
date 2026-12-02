@@ -47,6 +47,19 @@ final class SingleParishChurchTest extends KernelTestCase
         self::assertSame([self::message($parishChurch, $parish)], self::messages($violations));
     }
 
+    public function testTheConflictsTellTheParishAndItsParishChurch(): void
+    {
+        $parish = $this->community(CommunityType::PARISH);
+        $otherParish = $this->community(CommunityType::PARISH);
+        $parishChurch = $this->place([$parish], isParishChurch: true);
+        $otherParishChurch = $this->place([$otherParish], isParishChurch: true);
+        $place = $this->place([$parish, $otherParish], isParishChurch: true);
+
+        self::assertSame([[$parish, $parishChurch], [$otherParish, $otherParishChurch]], $place->parishChurchConflicts());
+        self::assertSame([[$parish, $place]], $parishChurch->parishChurchConflicts());
+        self::assertSame([], $this->place([$parish])->parishChurchConflicts(), 'Only a parish church conflicts');
+    }
+
     public function testTheRuleIsOnlyCheckedOnTheWritesInvolvingIt(): void
     {
         $parish = $this->community(CommunityType::PARISH);

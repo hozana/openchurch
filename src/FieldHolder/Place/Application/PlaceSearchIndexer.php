@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\FieldHolder\Place\Application;
 
-use App\Field\Domain\Enum\FieldCommunity;
 use App\Field\Domain\Enum\FieldPlace;
-use App\FieldHolder\Community\Domain\Enum\CommunityType;
 use App\FieldHolder\Community\Domain\Repository\CommunityRepositoryInterface;
 use App\FieldHolder\Community\Domain\Service\SearchHelperInterface;
 use App\FieldHolder\Place\Domain\Model\Place;
@@ -78,7 +76,7 @@ final readonly class PlaceSearchIndexer
     {
         $located = [];
         foreach ($places as $place) {
-            $location = self::location($place);
+            $location = $place->location();
             if ($place->id instanceof Uuid && null !== $location && !$place->isDeleted()) {
                 $located[] = ['place' => $place, 'id' => $place->id->toString(), 'location' => $location];
             }
@@ -109,20 +107,6 @@ final readonly class PlaceSearchIndexer
     }
 
     /**
-     * @return array{lat: float, lon: float}|null null unless the retained coordinates are valid ones
-     */
-    private static function location(Place $place): ?array
-    {
-        $latitude = $place->getMostTrustableFieldByName(FieldPlace::LATITUDE)?->getValue();
-        $longitude = $place->getMostTrustableFieldByName(FieldPlace::LONGITUDE)?->getValue();
-        if (!is_float($latitude) || !is_float($longitude) || abs($latitude) > 90 || abs($longitude) > 180) {
-            return null;
-        }
-
-        return ['lat' => $latitude, 'lon' => $longitude];
-    }
-
-    /**
      * The ids of the retained parent communities whose retained type is parish.
      *
      * @return list<string>
@@ -131,8 +115,7 @@ final readonly class PlaceSearchIndexer
     {
         $ids = [];
         foreach ($place->parentCommunities() as $community) {
-            $type = $community->getMostTrustableFieldByName(FieldCommunity::TYPE)?->getValue();
-            if ($community->id instanceof Uuid && CommunityType::PARISH->value === $type) {
+            if ($community->id instanceof Uuid && $community->isParish()) {
                 $ids[$community->id->toString()] = true;
             }
         }
