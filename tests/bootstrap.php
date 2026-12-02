@@ -3,8 +3,8 @@
 use Symfony\Component\Dotenv\Dotenv;
 use Symfony\Component\Process\Process;
 
-require dirname(__DIR__).'/vendor/autoload.php';
-new Dotenv()->bootEnv(dirname(__DIR__).'/.env');
+require __DIR__.'/../vendor/autoload.php';
+new Dotenv()->bootEnv(__DIR__.'/../.env');
 
 $dbExists = false;
 

@@ -335,7 +335,7 @@ final class DoctrineFieldListenerTest extends KernelTestCase
                 Field::getPropertyName(FieldCommunity::NAME) => $name,
             ]),
         ];
-        if (null !== $parent) {
+        if ($parent instanceof Community) {
             $fields[] = DummyFieldFactory::createOne([
                 'name' => FieldCommunity::PARENT_COMMUNITY_ID->value,
                 Field::getPropertyName(FieldCommunity::PARENT_COMMUNITY_ID) => $parent,

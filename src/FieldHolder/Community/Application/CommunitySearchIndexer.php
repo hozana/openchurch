@@ -10,6 +10,7 @@ use App\FieldHolder\Community\Domain\Model\Community;
 use App\FieldHolder\Community\Domain\Repository\CommunityRepositoryInterface;
 use App\FieldHolder\Community\Domain\Service\SearchHelperInterface;
 use App\Shared\Domain\Enum\SearchIndex;
+use Symfony\Component\Uid\Uuid;
 
 final readonly class CommunitySearchIndexer
 {
@@ -30,7 +31,7 @@ final readonly class CommunitySearchIndexer
         $deletions = [];
 
         foreach ($communities as $community) {
-            if (null === $community->id) {
+            if (!$community->id instanceof Uuid) {
                 continue;
             }
 
@@ -66,7 +67,7 @@ final readonly class CommunitySearchIndexer
      *
      * @param iterable<Community> $communities
      *
-     * @return array<string, array{id: string, parishName: mixed, dioceseId: ?string, dioceseName: mixed}> indexed by id
+     * @return array<string, array{id: string, parishName: mixed, dioceseId: ?string, dioceseName: mixed, state: mixed}> indexed by id
      */
     public function parishDocuments(iterable $communities): array
     {
@@ -86,6 +87,7 @@ final readonly class CommunitySearchIndexer
                 'parishName' => $parish->getMostTrustableFieldByName(FieldCommunity::NAME)?->getValue(),
                 'dioceseId' => $diocese?->id?->toString(),
                 'dioceseName' => $diocese?->getMostTrustableFieldByName(FieldCommunity::NAME)?->getValue(),
+                'state' => $parish->getMostTrustableFieldByName(FieldCommunity::STATE)?->getValue(),
             ];
         }
 
@@ -125,7 +127,7 @@ final readonly class CommunitySearchIndexer
         $parentIds = [];
         foreach ($parishes as $parish) {
             $parent = self::parent($parish);
-            if (null !== $parent?->id) {
+            if ($parent?->id instanceof Uuid) {
                 $parentIds[$parent->id->toString()] = $parent->id;
             }
         }
@@ -151,6 +153,6 @@ final readonly class CommunitySearchIndexer
     {
         $parent = self::parent($parish);
 
-        return null !== $parent && CommunityType::DIOCESE->value === self::type($parent) ? $parent : null;
+        return $parent instanceof Community && CommunityType::DIOCESE->value === self::type($parent) ? $parent : null;
     }
 }

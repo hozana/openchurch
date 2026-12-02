@@ -7,6 +7,7 @@ namespace App\FieldHolder\Community\Infrastructure\ApiPlatform\State\Provider;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
 use App\FieldHolder\Community\Domain\Exception\CommunityNotFoundException;
+use App\FieldHolder\Community\Domain\Model\Community;
 use App\FieldHolder\Community\Domain\Repository\CommunityRepositoryInterface;
 use App\FieldHolder\Community\Infrastructure\ApiPlatform\Resource\CommunityResource;
 use Symfony\Component\Uid\Uuid;
@@ -28,10 +29,13 @@ final readonly class CommunityItemProvider implements ProviderInterface
 
         $community = $this->communityRepo->ofId($id);
 
-        if (null === $community) {
+        if (!$community instanceof Community) {
             throw new CommunityNotFoundException($id);
         }
 
-        return CommunityResource::fromModel($community);
+        $resource = CommunityResource::fromModel($community);
+        $resource->replacedBy = $community->replacerIds();
+
+        return $resource;
     }
 }

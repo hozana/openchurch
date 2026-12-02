@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\FieldHolder\Community\Infrastructure\Symfony;
 
 use App\Field\Domain\Enum\FieldCommunity;
+use App\Field\Domain\Model\Field;
 use App\FieldHolder\Community\Domain\Enum\CommunityType;
 use App\FieldHolder\Community\Domain\Repository\CommunityRepositoryInterface;
 use App\FieldHolder\Community\Domain\Service\CityLoaderInterface;
@@ -65,7 +66,7 @@ class FixParishZipCodeCommand extends Command
                 $wikidataId = $wikidata;
                 $zipCode = $parish->getMostTrustableFieldByName(FieldCommunity::CONTACT_ZIPCODE);
 
-                if (null === $zipCode) {
+                if (!$zipCode instanceof Field) {
                     $this->onError($output, sprintf('%s with wikidata %s: has no zip code field', $parishName, $wikidataId), $parishName, $wikidataId);
                     continue;
                 }

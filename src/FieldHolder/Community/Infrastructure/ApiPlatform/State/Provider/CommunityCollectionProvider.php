@@ -13,6 +13,7 @@ use App\FieldHolder\Community\Domain\Exception\CommunityTypeNotProvidedException
 use App\FieldHolder\Community\Domain\Repository\CommunityRepositoryInterface;
 use App\FieldHolder\Community\Domain\Service\SearchServiceInterface;
 use App\FieldHolder\Community\Infrastructure\ApiPlatform\Resource\CommunityResource;
+use App\Shared\Domain\Repository\PaginatorInterface;
 use App\Shared\Infrastructure\ApiPlatform\State\Paginator;
 use ArrayIterator;
 use InvalidArgumentException;
@@ -94,7 +95,7 @@ final readonly class CommunityCollectionProvider implements ProviderInterface
             $resources[] = CommunityResource::fromModel($model);
         }
 
-        if (null !== $paginator = $models->paginator()) {
+        if (($paginator = $models->paginator()) instanceof PaginatorInterface) {
             return new Paginator(
                 new ArrayIterator($resources),
                 (float) $paginator->getCurrentPage(),

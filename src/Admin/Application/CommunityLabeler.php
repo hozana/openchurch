@@ -59,7 +59,7 @@ final readonly class CommunityLabeler
                 continue;
             }
 
-            $parentName = $withParent && null !== ($parent = self::parent($community)) ? self::name($parent) : null;
+            $parentName = $withParent && ($parent = self::parent($community)) instanceof Community ? self::name($parent) : null;
             $labels[$community->id->toString()] = self::label($community).(null !== $parentName ? ' — '.$parentName : '');
         }
 
@@ -71,6 +71,24 @@ final readonly class CommunityLabeler
         $parent = $community->getMostTrustableFieldByName(FieldCommunity::PARENT_COMMUNITY_ID)?->getValue();
 
         return $parent instanceof Community ? $parent : null;
+    }
+
+    /**
+     * The communities whose « replaces » field designates this one.
+     *
+     * @return array<string, string> labels indexed by community id
+     */
+    public static function replacers(Community $community): array
+    {
+        $replacers = [];
+        foreach ($community->fieldsAsCommunitiesVal as $field) {
+            $replacer = $field->community;
+            if (FieldCommunity::REPLACES->value === $field->name && null !== $replacer?->id) {
+                $replacers[$replacer->id->toString()] = self::label($replacer);
+            }
+        }
+
+        return $replacers;
     }
 
     public static function name(Community $community): ?string

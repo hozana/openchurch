@@ -11,12 +11,8 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use ApiPlatform\Metadata\QueryParameter;
 use App\Field\Domain\Model\Field;
-use App\Field\Infrastructure\ApiPlatform\Filter\FieldContactZipCodeFilter;
-use App\Field\Infrastructure\ApiPlatform\Filter\FieldNameFilter;
-use App\Field\Infrastructure\ApiPlatform\Filter\FieldParentWikidataIdFilter;
-use App\Field\Infrastructure\ApiPlatform\Filter\FieldTypeFilter;
-use App\Field\Infrastructure\ApiPlatform\Filter\FieldWikidataIdFilter;
 use App\FieldHolder\Community\Domain\Model\Community;
 use App\FieldHolder\Community\Infrastructure\ApiPlatform\Input\CommunityWikidataInput;
 use App\FieldHolder\Community\Infrastructure\ApiPlatform\State\Processor\CreateCommunityProcessor;
@@ -51,17 +47,19 @@ use Symfony\Component\Uid\Uuid;
     ),
     new GetCollection(
         normalizationContext: ['groups' => ['communities']],
-        filters: [
-            FieldTypeFilter::class,
-            FieldWikidataIdFilter::class,
-            FieldParentWikidataIdFilter::class,
-            FieldNameFilter::class,
-            FieldContactZipCodeFilter::class,
-        ],
         provider: CommunityCollectionProvider::class,
+        // Documentation only: CommunityCollectionProvider reads the values from the query string
+        parameters: [
+            'type' => new QueryParameter(schema: ['type' => 'string'], description: 'Type of the communities'),
+            'wikidataId' => new QueryParameter(schema: ['type' => 'integer'], description: 'Wikidata id of the community'),
+            'parentWikidataId' => new QueryParameter(schema: ['type' => 'integer'], description: 'Wikidata id of the parent community'),
+            'name' => new QueryParameter(schema: ['type' => 'string'], description: 'Full-text search on the name, requires a type'),
+            // No constraint derived from the schema: a single zip code is ignored by the provider, not rejected
+            'contactZipcodes' => new QueryParameter(schema: ['type' => 'array', 'items' => ['type' => 'string']], description: 'Zip codes of the contact address', constraints: []),
+        ],
     ),
     new Get(
-        normalizationContext: ['groups' => ['communities']],
+        normalizationContext: ['groups' => ['communities', 'community']],
         provider: CommunityItemProvider::class,
     ),
 ], cacheHeaders: [
@@ -70,6 +68,14 @@ use Symfony\Component\Uid\Uuid;
 ])]
 final class CommunityResource
 {
+    /**
+     * Ids of the communities that replace this one. Only on the item: on the collection, it would take a query per community.
+     *
+     * @var list<Uuid>
+     */
+    #[Groups(['community'])]
+    public array $replacedBy = [];
+
     /**
      * @param Field[] $fields
      */

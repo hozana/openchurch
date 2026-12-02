@@ -7,6 +7,7 @@ namespace App\FieldHolder\Place\Infrastructure\ApiPlatform\State\Provider;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
 use App\FieldHolder\Place\Domain\Exception\PlaceNotFoundException;
+use App\FieldHolder\Place\Domain\Model\Place;
 use App\FieldHolder\Place\Domain\Repository\PlaceRepositoryInterface;
 use App\FieldHolder\Place\Infrastructure\ApiPlatform\Resource\PlaceResource;
 use Symfony\Component\Uid\Uuid;
@@ -28,7 +29,7 @@ final readonly class PlaceItemProvider implements ProviderInterface
 
         $place = $this->placeRepo->ofId($id);
 
-        if (null === $place) {
+        if (!$place instanceof Place) {
             throw new PlaceNotFoundException($id);
         }
 

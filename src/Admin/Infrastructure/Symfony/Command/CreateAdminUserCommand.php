@@ -6,6 +6,7 @@ namespace App\Admin\Infrastructure\Symfony\Command;
 
 use App\Admin\Domain\Model\AdminUser;
 use App\Admin\Domain\Repository\AdminUserRepositoryInterface;
+use App\Agent\Domain\Model\Agent;
 use App\Agent\Domain\Repository\AgentRepositoryInterface;
 use App\Shared\Domain\Manager\TransactionManagerInterface;
 use Symfony\Component\Console\Attribute\Argument;
@@ -42,7 +43,7 @@ final readonly class CreateAdminUserCommand
 
         $adminUser = $this->adminUserRepo->ofEmail($email);
         $agent = $this->agentRepo->ofName(AdminUser::AGENT_NAME);
-        if (null === $agent) {
+        if (!$agent instanceof Agent) {
             $io->error(sprintf('The %s agent is missing: run the database migrations.', AdminUser::AGENT_NAME));
 
             return Command::FAILURE;
@@ -55,7 +56,7 @@ final readonly class CreateAdminUserCommand
             return Command::INVALID;
         }
 
-        $isNew = null === $adminUser;
+        $isNew = !$adminUser instanceof AdminUser;
         $adminUser ??= new AdminUser($email, '', $agent);
         $adminUser->password = $this->passwordHasher->hashPassword($adminUser, $password);
 

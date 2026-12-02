@@ -59,7 +59,7 @@ abstract class DoctrineRepository implements RepositoryInterface
 
     public function getIterator(): Iterator
     {
-        if (null !== $paginator = $this->paginator()) {
+        if (($paginator = $this->paginator()) instanceof PaginatorInterface) {
             yield from $paginator;
 
             return;

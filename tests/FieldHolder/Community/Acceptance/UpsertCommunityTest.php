@@ -110,10 +110,10 @@ final class UpsertCommunityTest extends AcceptanceTestHelper
         ]), HttpFoundationResponse::HTTP_OK);
 
         self::assertCount(2, $communityRepository);
-        self::assertEquals($response, [
+        self::assertEquals([
             9999999 => 'Updated',
             8888888 => 'Inserted',
-        ]);
+        ], $response);
     }
 
     public function testShouldInsertWhenProvidingParentWikidataId(): void
@@ -185,8 +185,8 @@ final class UpsertCommunityTest extends AcceptanceTestHelper
         $community = $communityRepository->withWikidataId(880099)->asCollection()[0];
         $insertedField = $community->getMostTrustableFieldByName(FieldCommunity::PARENT_COMMUNITY_ID);
         self::assertCount(2, $communityRepository);
-        self::assertEquals($response, [880099 => 'Inserted']);
-        self::assertEquals($insertedField->name, FieldCommunity::PARENT_COMMUNITY_ID->value);
+        self::assertEquals([880099 => 'Inserted'], $response);
+        self::assertEquals(FieldCommunity::PARENT_COMMUNITY_ID->value, $insertedField->name);
         $this->assertInstanceOf(Field::class, $insertedField);
         self::assertEquals($insertedField->getValue(), $parentCommunity);
     }
@@ -439,10 +439,10 @@ final class UpsertCommunityTest extends AcceptanceTestHelper
         ]), HttpFoundationResponse::HTTP_OK);
 
         self::assertCount(1, $communityRepository);
-        self::assertEquals($response, [
+        self::assertEquals([
             147258369 => 'Inserted',
             123456 => 'Field toto: invalid field name',
-        ]);
+        ], $response);
     }
 
     public function testShouldErrorIfFieldValueNotValid(): void
@@ -566,9 +566,9 @@ final class UpsertCommunityTest extends AcceptanceTestHelper
         ]), HttpFoundationResponse::HTTP_OK);
 
         self::assertCount(1, $communityRepository);
-        self::assertEquals($response, [
+        self::assertEquals([
             8888888 => 'Found duplicate for field messesInfoId with value messeInfoId',
-        ]);
+        ], $response);
     }
 
     /**
@@ -628,7 +628,7 @@ final class UpsertCommunityTest extends AcceptanceTestHelper
             ],
         ]), HttpFoundationResponse::HTTP_OK);
 
-        self::assertEquals($response, [9999999 => 'Updated']);
+        self::assertEquals([9999999 => 'Updated'], $response);
         self::assertCount(1, $communityRepository, 'the existing community must be updated, not duplicated');
     }
 
@@ -694,7 +694,7 @@ final class UpsertCommunityTest extends AcceptanceTestHelper
             ],
         ]), HttpFoundationResponse::HTTP_OK);
 
-        self::assertEquals($response, [6666666 => 'Inserted']);
+        self::assertEquals([6666666 => 'Inserted'], $response);
         self::assertCount(2, $communityRepository);
     }
 }
