@@ -34,5 +34,6 @@ final class DashboardController extends AbstractDashboardController
     public function configureMenuItems(): iterable
     {
         yield MenuItem::linkTo(ParishController::class, 'Paroisses', 'fa fa-church')->setAction('index');
+        yield MenuItem::linkTo(PlaceController::class, 'Lieux de culte', 'fa fa-place-of-worship')->setAction('index');
     }
 }

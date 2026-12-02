@@ -9,6 +9,7 @@ use App\FieldHolder\Community\Domain\Exception\InvalidNearbySearchException;
 use App\FieldHolder\Community\Domain\Model\Community;
 use App\FieldHolder\Community\Domain\Repository\CommunityRepositoryInterface;
 use App\FieldHolder\Community\Domain\Service\SearchServiceInterface;
+use InvalidArgumentException;
 use LogicException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\Uuid;
@@ -50,12 +51,29 @@ final readonly class NearbyParishSearch
     {
         [$latitude, $longitude] = self::point($near);
 
-        $radiusInKm = self::radius($radius);
-        $nearby = $this->searchService->searchNearestParishes($latitude, $longitude, $radiusInKm, self::MAX_NEARBY_PARISHES);
+        return $this->find($latitude, $longitude, self::radius($radius), $zipcodes);
+    }
+
+    /**
+     * Same search as search(), from a valid position.
+     *
+     * @param float        $radius   in km, greater than 0 and up to MAX_RADIUS
+     * @param list<string> $zipcodes
+     *
+     * @return array<string, ?float> the distances in km, indexed by parish id, in the order of the results: null for
+     *                               the parishes found by zip code
+     */
+    public function find(float $latitude, float $longitude, float $radius, array $zipcodes): array
+    {
+        if ($radius <= 0 || $radius > self::MAX_RADIUS) {
+            throw new InvalidArgumentException(sprintf('The radius must be greater than 0 and up to %s km, %s given.', self::MAX_RADIUS, $radius));
+        }
+
+        $nearby = $this->searchService->searchNearestParishes($latitude, $longitude, $radius, self::MAX_NEARBY_PARISHES);
         if (self::MAX_NEARBY_PARISHES === count($nearby)) {
             // The position of the user is personal data: it isn't logged
             $this->logger->warning('A search of the nearby parishes within {radius} km reached its bound of {max}: the farthest ones are left out', [
-                'radius' => $radiusInKm,
+                'radius' => $radius,
                 'max' => self::MAX_NEARBY_PARISHES,
             ]);
         }

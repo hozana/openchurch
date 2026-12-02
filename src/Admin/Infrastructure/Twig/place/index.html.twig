@@ -1,0 +1,129 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% macro distance(km) %}{{ km < 1 ? (km * 1000)|round(-1) ~ ' m' : km|number_format(1, ',', ' ') ~ ' km' }}{% endmacro %}
+
+{% block page_title 'Lieux de culte' %}
+{% block content_title 'Lieux de culte' %}
+
+{% block main %}
+    <form method="get" action="{{ path('admin_place_index') }}" class="row g-3 align-items-end mb-4" role="search">
+        <div class="col-md-6">
+            <label for="place-search-commune" class="form-label">Ville</label>
+            <select id="place-search-commune" name="commune" class="form-select" required
+                    data-ea-widget="ea-autocomplete"
+                    {# The widget appends "&query=…" to the URL #}
+                    data-ea-autocomplete-endpoint-url="{{ path('admin_place_search_communes') }}?"
+                    data-ea-i18n-no-results-found="Aucune commune"
+                    data-ea-i18n-no-more-results="Pas d'autre commune"
+                    data-ea-i18n-loading-more-results="Chargement…">
+                <option value="">Nom ou code postal</option>
+                {% if commune %}
+                    <option value="{{ commune.code }}" selected>{{ commune.label }}</option>
+                {% endif %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label for="place-search-radius" class="form-label">Rayon</label>
+            <select id="place-search-radius" name="radius" class="form-select">
+                {% for choice in radii %}
+                    <option value="{{ choice }}" {{ choice == radius ? 'selected' }}>{{ choice }} km</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <twig:ea:Button color="primary" icon="internal:search" isBlock>Rechercher</twig:ea:Button>
+        </div>
+    </form>
+
+    {% if result is null %}
+        <p class="text-muted no-search">Choisissez une ville : ses paroisses s'affichent dans l'ordre où l'API les propose, avec leurs lieux de culte dans le rayon.</p>
+    {% else %}
+        {% if result.truncated %}
+            <div class="alert alert-warning truncated">Trop de lieux dans ce rayon : les plus éloignés ne sont pas affichés. Réduisez le rayon.</div>
+        {% endif %}
+
+        <table class="table datagrid places-by-parish {{ result.parishes is empty and result.withoutParish is null ? 'datagrid-empty' }}">
+            <thead>
+                <tr>
+                    <th>Lieu</th>
+                    <th>Type</th>
+                    <th>Distance</th>
+                    <th><span class="visually-hidden">Actions</span></th>
+                </tr>
+            </thead>
+            {% for group in result.parishes %}
+                <tbody class="parish-group" data-parish-id="{{ group.parishId }}">
+                    <tr class="parish table-light">
+                        <th colspan="2" class="parish-name">{{ group.parishName ?? group.parishId }}</th>
+                        <td class="distance">
+                            {% if group.distance is not null %}
+                                {{ _self.distance(group.distance) }}
+                            {% else %}
+                                <twig:ea:Badge color="secondary">Code postal</twig:ea:Badge>
+                            {% endif %}
+                        </td>
+                        <td class="actions">
+                            <twig:ea:Button htmlElement="a" href="{{ path('admin_parish_edit', {id: group.parishId}) }}" size="sm" icon="fa fa-pen" class="action-edit">Éditer</twig:ea:Button>
+                        </td>
+                    </tr>
+                    {% for place in group.places %}
+                        {{ _self.place_row(place) }}
+                    {% else %}
+                        <tr class="no-place">
+                            <td colspan="4" class="text-muted">
+                                {% if group.distance is null %}
+                                    Aucun lieu dans le rayon : la paroisse est proposée d'après son code postal.
+                                {% else %}
+                                    Ses lieux dans le rayon ne sont pas affichés : ils viennent d'être modifiés, ou ils sont trop nombreux.
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            {% endfor %}
+            {% if result.withoutParish %}
+                <tbody class="without-parish">
+                    <tr class="parish table-light">
+                        <th colspan="4" class="parish-name">
+                            Sans paroisse
+                            <span class="fw-normal text-muted small">— lieux rattachés à aucune paroisse proposée</span>
+                        </th>
+                    </tr>
+                    {% for place in result.withoutParish.places %}
+                        {{ _self.place_row(place) }}
+                    {% endfor %}
+                    {% if result.withoutParish.hiddenPlaceCount > 0 %}
+                        <tr class="more-places">
+                            <td colspan="4" class="text-muted">Et {{ result.withoutParish.hiddenPlaceCount }} lieu(x) sans paroisse plus éloigné(s), non affiché(s).</td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            {% endif %}
+            {% if result.parishes is empty and result.withoutParish is null %}
+                <tbody>
+                    <tr>
+                        <td colspan="4" class="no-results">Aucune paroisse ni aucun lieu dans ce rayon.</td>
+                    </tr>
+                </tbody>
+            {% endif %}
+        </table>
+
+        {% set url_pattern = path('admin_place_index', {commune: commune.code, radius: radius}) ~ '&page={page}' %}
+        <twig:ea:Pagination :currentPage="result.page" :lastPage="result.lastPage" :urlPattern="url_pattern" :showResultsCount="false" />
+        <p class="text-muted small results-count">{{ result.parishCount }} paroisse(s) proposée(s).</p>
+    {% endif %}
+{% endblock %}
+
+{% macro place_row(place) %}
+    <tr class="place" data-place-id="{{ place.id }}">
+        <td class="place-name">
+            {% if place.isParishChurch %}
+                <i class="fa fa-star text-warning parish-church" title="Église paroissiale" aria-hidden="true"></i><span class="visually-hidden">Église paroissiale :</span>
+            {% endif %}
+            {{ place.name ?? place.id }}
+        </td>
+        <td>{{ place.typeLabel ?? '—' }}</td>
+        <td class="distance">{{ _self.distance(place.distance) }}</td>
+        <td></td>
+    </tr>
+{% endmacro %}

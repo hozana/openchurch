@@ -6,6 +6,7 @@ use App\FieldHolder\Community\Domain\Enum\CommunityState;
 use App\FieldHolder\Community\Domain\Model\Community;
 use App\FieldHolder\Community\Domain\Repository\CommunityRepositoryInterface;
 use App\FieldHolder\Community\Domain\Service\NearbyParish;
+use App\FieldHolder\Community\Domain\Service\NearbyPlace;
 use App\FieldHolder\Community\Domain\Service\SearchHelperInterface;
 use App\FieldHolder\Community\Domain\Service\SearchResult;
 use App\FieldHolder\Community\Domain\Service\SearchServiceInterface;
@@ -288,14 +289,7 @@ class OfficialElasticSearchService implements SearchServiceInterface
     {
         $point = ['lat' => $latitude, 'lon' => $longitude];
         $query = [
-            'query' => ['bool' => [
-                'filter' => [
-                    ['exists' => ['field' => 'parishId']],
-                    ['geo_distance' => ['distance' => "{$radius}km", 'location' => $point]],
-                ],
-                // Deleted places leave the index: in case a concurrent write left one
-                'must_not' => [['term' => ['state' => PlaceState::DELETED->value]]],
-            ]],
+            'query' => self::nearbyPlacesQuery($point, $radius, [['exists' => ['field' => 'parishId']]]),
             // The documents of a place share its distance: the parish id makes the order of the ties stable
             'sort' => [
                 ['_geo_distance' => ['location' => $point, 'order' => 'asc', 'unit' => 'km']],
@@ -307,32 +301,43 @@ class OfficialElasticSearchService implements SearchServiceInterface
             '_source' => false,
         ];
 
-        try {
-            $results = $this->elasticSearchHelper->search(SearchIndex::PLACE, $query);
-        } catch (ClientResponseException $e) {
-            // No index yet: no place was written since the deployment, nor was app:index:places run
-            if (Response::HTTP_NOT_FOUND !== $e->getCode()) {
-                throw $e;
-            }
-
-            return [];
-        }
-
-        $hits = $results['hits'] ?? null;
-        $rows = is_array($hits) ? $hits['hits'] ?? null : null;
         $parishes = [];
-        foreach (is_array($rows) ? $rows : [] as $row) {
-            $fields = is_array($row) ? $row['fields'] ?? null : null;
-            $parishIds = is_array($fields) ? $fields['parishId'] ?? null : null;
-            $sort = is_array($row) ? $row['sort'] ?? null : null;
-            $parishId = is_array($parishIds) ? $parishIds[0] ?? null : null;
-            $distance = is_array($sort) ? $sort[0] ?? null : null;
-            if (is_string($parishId) && (is_float($distance) || is_int($distance))) {
-                $parishes[] = new NearbyParish($parishId, (float) $distance);
+        foreach ($this->searchPlaces($query) as $hit) {
+            $parishId = self::keyword($hit['fields'], 'parishId');
+            if (null !== $parishId) {
+                $parishes[] = new NearbyParish($parishId, $hit['distance']);
             }
         }
 
         return $parishes;
+    }
+
+    public function searchNearbyPlaces(float $latitude, float $longitude, float $radius, int $limit): array
+    {
+        $point = ['lat' => $latitude, 'lon' => $longitude];
+        $query = [
+            'query' => self::nearbyPlacesQuery($point, $radius),
+            // The documents of a place share its distance: the ids make the order of the ties stable
+            'sort' => [
+                ['_geo_distance' => ['location' => $point, 'order' => 'asc', 'unit' => 'km']],
+                ['placeId' => ['order' => 'asc']],
+                ['parishId' => ['order' => 'asc']],
+            ],
+            // Read from the doc values, without loading the source of each hit
+            'docvalue_fields' => ['placeId', 'parishId'],
+            'size' => $limit,
+            '_source' => false,
+        ];
+
+        $places = [];
+        foreach ($this->searchPlaces($query) as $hit) {
+            $placeId = self::keyword($hit['fields'], 'placeId');
+            if (null !== $placeId) {
+                $places[] = new NearbyPlace($placeId, self::keyword($hit['fields'], 'parishId'), $hit['distance']);
+            }
+        }
+
+        return $places;
     }
 
     public function findParish(string $id): ?Community
@@ -382,5 +387,66 @@ class OfficialElasticSearchService implements SearchServiceInterface
         $results = $this->elasticSearchHelper->all(SearchIndex::DIOCESE, $offset ?? 0, $limit ?? 100);
 
         return $this->extractHitIds($results);
+    }
+
+    /**
+     * @param array<mixed> $fields the fields of a hit, each one a list of values
+     */
+    private static function keyword(array $fields, string $name): ?string
+    {
+        $values = $fields[$name] ?? null;
+        $value = is_array($values) ? $values[0] ?? null : null;
+
+        return is_string($value) ? $value : null;
+    }
+
+    /**
+     * @param array{lat: float, lon: float} $point
+     * @param list<array<string, mixed>>    $filters
+     *
+     * @return array<string, mixed>
+     */
+    private static function nearbyPlacesQuery(array $point, float $radius, array $filters = []): array
+    {
+        return ['bool' => [
+            'filter' => [...$filters, ['geo_distance' => ['distance' => "{$radius}km", 'location' => $point]]],
+            // Deleted places leave the index: in case a concurrent write left one
+            'must_not' => [['term' => ['state' => PlaceState::DELETED->value]]],
+        ]];
+    }
+
+    /**
+     * Searches the places index, sorted by distance first.
+     *
+     * @param array<string, mixed> $query
+     *
+     * @return list<array{fields: array<mixed>, distance: float}> the hits: their fields and their distance in km
+     */
+    private function searchPlaces(array $query): array
+    {
+        try {
+            $results = $this->elasticSearchHelper->search(SearchIndex::PLACE, $query);
+        } catch (ClientResponseException $e) {
+            // No index yet: no place was written since the deployment, nor was app:index:places run
+            if (Response::HTTP_NOT_FOUND !== $e->getCode()) {
+                throw $e;
+            }
+
+            return [];
+        }
+
+        $hits = $results['hits'] ?? null;
+        $rows = is_array($hits) ? $hits['hits'] ?? null : null;
+        $places = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $fields = is_array($row) ? $row['fields'] ?? null : null;
+            $sort = is_array($row) ? $row['sort'] ?? null : null;
+            $distance = is_array($sort) ? $sort[0] ?? null : null;
+            if (is_array($fields) && (is_float($distance) || is_int($distance))) {
+                $places[] = ['fields' => $fields, 'distance' => (float) $distance];
+            }
+        }
+
+        return $places;
     }
 }

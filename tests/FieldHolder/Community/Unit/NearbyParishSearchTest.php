@@ -9,6 +9,7 @@ use App\FieldHolder\Community\Domain\Repository\CommunityRepositoryInterface;
 use App\FieldHolder\Community\Domain\Service\NearbyParish;
 use App\FieldHolder\Community\Domain\Service\SearchServiceInterface;
 use ArrayIterator;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\Uuid;
@@ -34,12 +35,40 @@ final class NearbyParishSearchTest extends TestCase
         $this->search(NearbyParishSearch::MAX_NEARBY_PARISHES - 1, $logger)->search('45.7578,4.8320', null, []);
     }
 
+    /**
+     * find() is called with a valid radius: an invalid one is a bug.
+     *
+     * @dataProvider invalidRadii
+     */
+    public function testFindRefusesAnInvalidRadius(float $radius): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The radius must be greater than 0 and up to 50 km');
+
+        $this->search(0, $this->createStub(LoggerInterface::class))->find(45.7578, 4.8320, $radius, []);
+    }
+
+    /**
+     * @return iterable<string, array{float}>
+     */
+    public static function invalidRadii(): iterable
+    {
+        yield 'zero' => [0.0];
+        yield 'negative' => [-1.0];
+        yield 'beyond the maximum' => [NearbyParishSearch::MAX_RADIUS + 0.1];
+    }
+
+    public function testFindAcceptsTheMaximumRadius(): void
+    {
+        self::assertSame([], $this->search(0, $this->createStub(LoggerInterface::class))->find(45.7578, 4.8320, NearbyParishSearch::MAX_RADIUS, []));
+    }
+
     private function search(int $found, LoggerInterface $logger): NearbyParishSearch
     {
         $searchService = $this->createStub(SearchServiceInterface::class);
         $searchService->method('searchNearestParishes')->willReturn(array_map(
             static fn (int $i): NearbyParish => new NearbyParish(Uuid::v7()->toString(), $i / 100),
-            range(1, $found),
+            $found > 0 ? range(1, $found) : [],
         ));
         $communityRepo = $this->createStub(CommunityRepositoryInterface::class);
         $communityRepo->method('ofIds')->willReturnSelf();
