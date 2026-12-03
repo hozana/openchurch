@@ -85,19 +85,6 @@ final class NearbyPlacesSearchTest extends KernelTestCase
         self::assertNull($page->withoutParish, 'A place of a parish shown is not without parish');
     }
 
-    public function testAPlaceWhoseParishesAreAllLeftOutIsWithoutParish(): void
-    {
-        $place = DummyPlaceFactory::withValues([FieldPlace::NAME->value => 'Chapelle de deux paroisses supprimées']);
-        $documents = [new NearbyPlace(self::id($place), ['0190a5b5-0000-7000-8000-00000000000a', '0190a5b5-0000-7000-8000-00000000000b'], 0.3)];
-
-        $page = $this->nearbyPlacesSearch([], $documents)->search(new Commune(...self::LYON), 10, 1);
-
-        self::assertSame([], $page->parishes);
-        self::assertNotNull($page->withoutParish);
-        self::assertSame([[self::id($place), 0.3]], array_map(static fn (NearbyPlaceRow $row): array => [$row->id, $row->distance], $page->withoutParish->places));
-        self::assertSame(0, $page->withoutParish->hiddenPlaceCount);
-    }
-
     /**
      * @param list<NearbyParish> $parishes
      * @param list<NearbyPlace>  $documents

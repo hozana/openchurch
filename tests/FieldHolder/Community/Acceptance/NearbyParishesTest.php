@@ -108,7 +108,7 @@ final class NearbyParishesTest extends AcceptanceTestHelper
         $deanery = DummyCommunityFactory::createOne(['fields' => [
             DummyFieldFactory::createOne(['name' => FieldCommunity::TYPE->value, 'stringVal' => CommunityType::DEANERY->value]),
         ]]);
-        $this->searchHelper->bulkIndex(SearchIndex::PLACE, ["place_{$deanery->id}"], [[
+        $this->searchHelper->bulkIndex(SearchIndex::PLACE, ['place'], [[
             'placeId' => 'place',
             'parishIds' => [(string) $deanery->id],
             'location' => ['lat' => self::SAINT_GEORGES[0], 'lon' => self::SAINT_GEORGES[1]],

@@ -213,9 +213,9 @@ abstract class AcceptanceTestHelper extends ApiTestCase
      *
      * @return array<string, mixed>
      */
-    protected static function field(FieldCommunity|FieldPlace $name, mixed $value, string $reliability = FieldReliability::HIGH): array
+    protected static function field(FieldCommunity|FieldPlace $name, mixed $value, string $reliability = FieldReliability::HIGH, string $engine = FieldEngine::HUMAN): array
     {
-        return ['name' => $name->value, 'value' => $value, 'reliability' => $reliability, 'engine' => FieldEngine::HUMAN];
+        return ['name' => $name->value, 'value' => $value, 'reliability' => $reliability, 'engine' => $engine];
     }
 
     /**

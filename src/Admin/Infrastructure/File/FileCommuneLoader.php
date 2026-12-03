@@ -21,18 +21,15 @@ use function Symfony\Component\String\u;
  *
  * @phpstan-type CompiledCommune array{code: string, name: string, normalizedName: string, zipcodes: list<string>, latitude: float, longitude: float, population: int}
  */
-final class FileCommuneLoader implements CommuneLoaderInterface
+final readonly class FileCommuneLoader implements CommuneLoaderInterface
 {
     public const string DOWNLOAD_URL = 'https://geo.api.gouv.fr/communes?type=commune-actuelle,arrondissement-municipal&fields=code,nom,codesPostaux,centre,population&format=json';
 
-    /** @var array<int|string, CompiledCommune>|null by code, the most populated first */
-    private ?array $communes = null;
-
     public function __construct(
-        private readonly HttpClientInterface $httpClient,
-        private readonly Filesystem $filesystem,
+        private HttpClientInterface $httpClient,
+        private Filesystem $filesystem,
         #[Autowire('%kernel.project_dir%/var/cache/communes.php')]
-        private readonly string $path,
+        private string $path,
     ) {
     }
 
@@ -76,17 +73,14 @@ final class FileCommuneLoader implements CommuneLoaderInterface
      */
     private function communes(): array
     {
-        if (null === $this->communes) {
-            if (!is_readable($this->path)) {
-                $this->download();
-            }
-
-            /** @var array<int|string, CompiledCommune> $communes */
-            $communes = require $this->path;
-            $this->communes = $communes;
+        if (!is_readable($this->path)) {
+            $this->download();
         }
 
-        return $this->communes;
+        /** @var array<int|string, CompiledCommune> $communes opcache keeps it in memory */
+        $communes = require $this->path;
+
+        return $communes;
     }
 
     private function download(): void

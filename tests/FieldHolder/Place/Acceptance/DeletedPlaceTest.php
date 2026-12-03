@@ -93,9 +93,9 @@ final class DeletedPlaceTest extends AcceptanceTestHelper
     {
         $response = self::assertResponse($this->put('/places/upsert', 'secret', body: [
             'wikidataEntities' => [[
-                self::payload(FieldPlace::WIKIDATA_ID, self::WIKIDATA_ID),
-                self::payload(FieldPlace::NAME, 'Chapelle Saint-Roch'),
-                self::payload(FieldPlace::STATE, PlaceState::ACTIVE->value),
+                self::field(FieldPlace::WIKIDATA_ID, self::WIKIDATA_ID, engine: FieldEngine::SCRAPER),
+                self::field(FieldPlace::NAME, 'Chapelle Saint-Roch', engine: FieldEngine::SCRAPER),
+                self::field(FieldPlace::STATE, PlaceState::ACTIVE->value, engine: FieldEngine::SCRAPER),
             ]],
         ]), Response::HTTP_OK);
 
@@ -109,19 +109,5 @@ final class DeletedPlaceTest extends AcceptanceTestHelper
         self::assertTrue($place->isDeleted());
         self::assertSame(AdminUser::AGENT_NAME, $place->getMostTrustableFieldByName(FieldPlace::STATE)?->agent->name);
         self::assertSame([$this->active->id?->toString()], array_column(self::assertResponse($this->get('/places'), Response::HTTP_OK), 'id'));
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private static function payload(FieldPlace $name, string|int $value): array
-    {
-        return [
-            'name' => $name->value,
-            'value' => $value,
-            'reliability' => FieldReliability::HIGH,
-            'source' => 'wikidata',
-            'engine' => FieldEngine::SCRAPER,
-        ];
     }
 }
