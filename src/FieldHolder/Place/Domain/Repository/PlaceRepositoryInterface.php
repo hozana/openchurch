@@ -32,6 +32,8 @@ interface PlaceRepositoryInterface extends RepositoryInterface
     /** Also loads the communities the fields point to: requires addSelectField() */
     public function addSelectParentCommunities(): static;
 
+    public function withActive(): static;
+
     // The filters below are optional: a null value leaves the query unchanged.
 
     public function withWikidataId(?int $value): static;

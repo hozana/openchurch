@@ -15,9 +15,11 @@ use App\Admin\Application\PlaceLabeler;
 use App\Admin\Domain\Exception\CommunesUnavailableException;
 use App\Admin\Domain\Model\Commune;
 use App\Admin\Domain\Service\CommuneLoaderInterface;
+use App\Admin\Infrastructure\Symfony\Form\PlaceDeletionType;
 use App\Admin\Infrastructure\Symfony\Form\PlaceFieldsType;
 use App\Field\Domain\Enum\FieldPlace;
 use App\FieldHolder\Community\Application\NearbyParishSearch;
+use App\FieldHolder\Place\Domain\Enum\PlaceDeletionReason;
 use App\FieldHolder\Place\Domain\Model\Place;
 use App\FieldHolder\Place\Domain\Repository\PlaceRepositoryInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
@@ -142,6 +144,39 @@ final class PlaceController extends AbstractController
     }
 
     /**
+     * Soft deletion, on behalf of the admin agent: the reason is mandatory.
+     */
+    #[AdminRoute('/{id}/delete', name: 'delete', options: ['methods' => ['POST'], 'requirements' => ['id' => Requirement::UUID]])]
+    public function delete(Request $request, string $id): Response
+    {
+        $place = $this->findPlace($id);
+        $form = $this->createDeletionForm($place, $request);
+        $form->handleRequest($request);
+
+        if ($form->isSubmitted() && $form->isValid()) {
+            /** @var PlaceDeletionReason $reason the form requires one */
+            $reason = $form->get('reason')->getData();
+            $explanation = $form->get('explanation')->getData();
+            try {
+                $this->fieldsEditor->delete(
+                    $place,
+                    $this->adminUser(),
+                    $reason,
+                    is_string($explanation) && '' !== $explanation ? $explanation : null,
+                );
+                $this->flash('success', "L'église a été supprimée.");
+
+                return $this->redirectToRoute('admin_place_edit', ['id' => $id] + self::listState($request));
+            } catch (FieldsRejectedException $e) {
+                self::addRejectionErrors($form, $e);
+                $place = $this->findPlace($id);
+            }
+        }
+
+        return $this->renderEdit($request, $place, deletionForm: $form);
+    }
+
+    /**
      * Resetting a coordinate resets the other one: the admin agent gives both, or none.
      */
     #[AdminRoute('/{id}/fields/{name}/reset', name: 'reset_field', options: ['methods' => ['POST'], 'requirements' => ['id' => Requirement::UUID]])]
@@ -203,13 +238,19 @@ final class PlaceController extends AbstractController
      *
      * @param list<FieldOverview>|null $fields the overview of the fields, built again if not given
      */
-    private function renderEdit(Request $request, Place $place, ?array $fields = null, ?FormInterface $fieldsForm = null): Response
+    private function renderEdit(Request $request, Place $place, ?array $fields = null, ?FormInterface $fieldsForm = null, ?FormInterface $deletionForm = null): Response
     {
         $agent = $this->adminUser()->agent;
         $fields ??= $this->fieldsOverview->build($place, $agent);
         $fieldsForm ??= $this->createFieldsForm(self::formData($fields));
+        $deletionForm ??= $place->isDeleted() ? null : $this->createDeletionForm($place, $request);
         $deletionReason = $place->getMostTrustableFieldByName(FieldPlace::DELETION_REASON);
         $reasonValue = $deletionReason?->getValue();
+
+        $response = self::formResponse($fieldsForm);
+        if ($deletionForm?->isSubmitted() && !$deletionForm->isValid()) {
+            $response->setStatusCode(Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
 
         return $this->render('@admin/place/edit.html.twig', [
             'place' => $place,
@@ -221,9 +262,17 @@ final class PlaceController extends AbstractController
             'deletionExplanation' => $deletionReason?->explanation,
             'fields' => $fields,
             'form' => $fieldsForm->createView(),
+            'deletionForm' => $deletionForm?->createView(),
             'listState' => self::listState($request),
             'resetCsrfTokenId' => self::RESET_CSRF_TOKEN_ID,
-        ], self::formResponse($fieldsForm));
+        ], $response);
+    }
+
+    private function createDeletionForm(Place $place, Request $request): FormInterface
+    {
+        return $this->createForm(PlaceDeletionType::class, null, [
+            'action' => $this->generateUrl('admin_place_delete', ['id' => $place->id?->toRfc4122()] + self::listState($request)),
+        ]);
     }
 
     /**

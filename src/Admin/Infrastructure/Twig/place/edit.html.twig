@@ -52,5 +52,21 @@
         }) }}
     {{ form_end(form) }}
 
+    {% if deletionForm %}
+        {% form_theme deletionForm with ['@EasyAdmin/crud/form_theme.html.twig'] only %}
+        <section class="place-deletion mt-4">
+            <h2 class="h5">Supprimer cette église</h2>
+            <p class="text-muted">
+                L'église disparaît des listes de l'API et de la recherche de paroisses proches ; ses valeurs sont conservées et la
+                synchro ne la fait pas revenir.
+            </p>
+            {{ form_start(deletionForm, {attr: {id: 'place-deletion-form', novalidate: 'novalidate'}}) }}
+                {{ form_widget(deletionForm) }}
+                <twig:ea:Button color="danger" icon="fa fa-trash" class="action-delete"
+                    onclick="return confirm('Supprimer cette église ? Les modifications non enregistrées de la page seront perdues.')">Supprimer</twig:ea:Button>
+            {{ form_end(deletionForm) }}
+        </section>
+    {% endif %}
+
     {{ fields_macros.reset_forms(fields, 'admin_place_reset_field', {id: place.id}|merge(listState), resetCsrfTokenId) }}
 {% endblock %}

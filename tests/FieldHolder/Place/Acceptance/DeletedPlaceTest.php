@@ -1,0 +1,113 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\FieldHolder\Place\Acceptance;
+
+use App\Admin\Domain\Model\AdminUser;
+use App\Field\Domain\Enum\FieldEngine;
+use App\Field\Domain\Enum\FieldPlace;
+use App\Field\Domain\Enum\FieldReliability;
+use App\Field\Domain\Model\Field;
+use App\FieldHolder\Community\Domain\Service\SearchHelperInterface;
+use App\FieldHolder\Place\Domain\Enum\PlaceDeletionReason;
+use App\FieldHolder\Place\Domain\Enum\PlaceState;
+use App\FieldHolder\Place\Domain\Model\Place;
+use App\Shared\Domain\Enum\SearchIndex;
+use App\Tests\Admin\DummyFactory\DummyAdminUserFactory;
+use App\Tests\Agent\DummyFactory\DummyAgentFactory;
+use App\Tests\Field\DummyFactory\DummyFieldFactory;
+use App\Tests\FieldHolder\Place\DummyFactory\DummyPlaceFactory;
+use App\Tests\Helper\AcceptanceTestHelper;
+use Symfony\Component\HttpFoundation\Response;
+use Zenstruck\Foundry\Test\Factories;
+
+/**
+ * A place the admins deleted leaves the API, and the synchro doesn't bring it back.
+ */
+final class DeletedPlaceTest extends AcceptanceTestHelper
+{
+    use Factories;
+
+    private const int WIKIDATA_ID = 2981;
+
+    private Place $deleted;
+
+    private Place $active;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $searchHelper = self::getContainer()->get(SearchHelperInterface::class);
+        $searchHelper->deleteIndex(SearchIndex::PLACE);
+        $searchHelper->createIndex(SearchIndex::PLACE);
+        $searchHelper->putMapping(SearchIndex::PLACE);
+
+        $scraper = DummyAgentFactory::createOne(['name' => 'scraper']);
+        $adminAgent = DummyAdminUserFactory::createOne()->agent;
+        $adminField = static fn (FieldPlace $name, string $value): Field => DummyFieldFactory::createOne([
+            'name' => $name->value,
+            'stringVal' => $value,
+            'agent' => $adminAgent,
+            'engine' => FieldEngine::HUMAN,
+            'reliability' => FieldReliability::HIGH,
+        ]);
+
+        $this->deleted = DummyPlaceFactory::createOne(['fields' => [
+            DummyFieldFactory::scraped($scraper, FieldPlace::WIKIDATA_ID, self::WIKIDATA_ID),
+            DummyFieldFactory::scraped($scraper, FieldPlace::NAME, 'Chapelle détruite'),
+            DummyFieldFactory::scraped($scraper, FieldPlace::LATITUDE, 45.76),
+            DummyFieldFactory::scraped($scraper, FieldPlace::LONGITUDE, 4.83),
+            $adminField(FieldPlace::STATE, PlaceState::DELETED->value),
+            $adminField(FieldPlace::DELETION_REASON, PlaceDeletionReason::DESTROYED->value),
+        ]]);
+        $this->active = DummyPlaceFactory::scraped($scraper, 'Église Saint-Paul');
+    }
+
+    public function testTheListLeavesDeletedPlacesOut(): void
+    {
+        $response = self::assertResponse($this->get('/places'), Response::HTTP_OK);
+
+        self::assertSame([$this->active->id?->toString()], array_column($response, 'id'));
+    }
+
+    /**
+     * As for the communities, a deleted place can still be read by its id: its state tells it is deleted.
+     */
+    public function testADeletedPlaceCanStillBeReadByItsId(): void
+    {
+        $response = self::assertResponse($this->get("/places/{$this->deleted->id}"), Response::HTTP_OK);
+
+        self::assertIsArray($response['fields']);
+        self::assertContains(
+            ['name' => 'state', 'value' => 'deleted'],
+            array_map(static fn (array $field): array => ['name' => $field['name'], 'value' => $field['value']], $response['fields']),
+        );
+    }
+
+    /**
+     * The synchro finds the place by its Wikidata id: it updates it, without inserting it again. Even a state it
+     * would give doesn't win over the one of the admins, a human value of the same reliability.
+     */
+    public function testTheSynchroDoesNotBringADeletedPlaceBack(): void
+    {
+        $response = self::assertResponse($this->put('/places/upsert', 'secret', body: [
+            'wikidataEntities' => [[
+                self::field(FieldPlace::WIKIDATA_ID, self::WIKIDATA_ID, engine: FieldEngine::SCRAPER),
+                self::field(FieldPlace::NAME, 'Chapelle Saint-Roch', engine: FieldEngine::SCRAPER),
+                self::field(FieldPlace::STATE, PlaceState::ACTIVE->value, engine: FieldEngine::SCRAPER),
+            ]],
+        ]), Response::HTTP_OK);
+
+        self::assertSame([self::WIKIDATA_ID => 'Updated'], $response);
+        $this->em->clear();
+        $places = $this->em->getRepository(Place::class)->findAll();
+        self::assertCount(2, $places, 'No place is inserted');
+        $place = $this->em->find(Place::class, $this->deleted->id);
+        self::assertInstanceOf(Place::class, $place);
+        self::assertSame('Chapelle Saint-Roch', $place->getMostTrustableFieldByName(FieldPlace::NAME)?->getValue());
+        self::assertTrue($place->isDeleted());
+        self::assertSame(AdminUser::AGENT_NAME, $place->getMostTrustableFieldByName(FieldPlace::STATE)?->agent->name);
+        self::assertSame([$this->active->id?->toString()], array_column(self::assertResponse($this->get('/places'), Response::HTTP_OK), 'id'));
+    }
+}
