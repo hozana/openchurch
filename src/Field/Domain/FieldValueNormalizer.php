@@ -14,9 +14,9 @@ use Symfony\Component\Uid\Uuid;
 final class FieldValueNormalizer
 {
     /**
-     * @return string|int|float|list<string>|null
+     * @return string|int|float|bool|list<string>|null
      */
-    public static function normalize(mixed $value): string|int|float|array|null
+    public static function normalize(mixed $value): string|int|float|bool|array|null
     {
         if ($value instanceof Collection) {
             $value = $value->toArray();
@@ -24,7 +24,7 @@ final class FieldValueNormalizer
 
         return match (true) {
             null === $value, '' === $value, [] === $value => null,
-            is_string($value), is_int($value), is_float($value) => $value,
+            is_string($value), is_int($value), is_float($value), is_bool($value) => $value,
             $value instanceof DateTimeInterface => $value->format('Y-m-d H:i:s'),
             $value instanceof Community, $value instanceof Place => $value->id?->toString(),
             is_array($value) => array_values(array_unique(array_map(self::normalizeRelated(...), $value))),

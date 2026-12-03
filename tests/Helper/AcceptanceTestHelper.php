@@ -6,6 +6,14 @@ namespace App\Tests\Helper;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use ApiPlatform\Symfony\Bundle\Test\Client;
+use App\Agent\Domain\Model\Agent;
+use App\Field\Domain\Enum\FieldCommunity;
+use App\Field\Domain\Enum\FieldEngine;
+use App\Field\Domain\Enum\FieldPlace;
+use App\Field\Domain\Enum\FieldReliability;
+use App\FieldHolder\Community\Domain\Service\SearchHelperInterface;
+use App\FieldHolder\Place\Domain\Model\Place;
+use App\Shared\Domain\Enum\SearchIndex;
 use Doctrine\ORM\EntityManagerInterface;
 use InvalidArgumentException;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -190,6 +198,37 @@ abstract class AcceptanceTestHelper extends ApiTestCase
         $connection->executeStatement('SET FOREIGN_KEY_CHECKS = 0');
         $connection->executeStatement("DELETE FROM `{$tableName}`");
         $connection->executeStatement('SET FOREIGN_KEY_CHECKS = 1');
+    }
+
+    /**
+     * @param list<array<string, mixed>> $fields
+     */
+    protected function patchPlaceFields(Place $place, Agent $agent, array $fields): Response
+    {
+        return $this->patch("/places/{$place->id}", $agent->apiKey, body: ['fields' => $fields]);
+    }
+
+    /**
+     * A field as a human writes it through the API.
+     *
+     * @return array<string, mixed>
+     */
+    protected static function field(FieldCommunity|FieldPlace $name, mixed $value, string $reliability = FieldReliability::HIGH, string $engine = FieldEngine::HUMAN): array
+    {
+        return ['name' => $name->value, 'value' => $value, 'reliability' => $reliability, 'engine' => $engine];
+    }
+
+    /**
+     * @return array<string, array<string, mixed>> the sources of the place documents, by document id
+     */
+    protected function placeDocuments(): array
+    {
+        $searchHelper = self::getContainer()->get(SearchHelperInterface::class);
+        $searchHelper->refresh(SearchIndex::PLACE);
+        $documents = array_column($searchHelper->all(SearchIndex::PLACE, 0, 100)['hits']['hits'], '_source', '_id');
+        ksort($documents);
+
+        return $documents;
     }
 
     /**

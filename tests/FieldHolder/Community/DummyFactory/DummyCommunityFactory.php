@@ -2,7 +2,11 @@
 
 namespace App\Tests\FieldHolder\Community\DummyFactory;
 
+use App\Field\Domain\Enum\FieldCommunity;
+use App\FieldHolder\Community\Domain\Enum\CommunityState;
+use App\FieldHolder\Community\Domain\Enum\CommunityType;
 use App\FieldHolder\Community\Domain\Model\Community;
+use App\Tests\Field\DummyFactory\DummyFieldFactory;
 use DateTimeImmutable;
 use Override;
 use Zenstruck\Foundry\Persistence\PersistentObjectFactory;
@@ -36,6 +40,22 @@ final class DummyCommunityFactory extends PersistentObjectFactory
         return [
             'createdAt' => DateTimeImmutable::createFromMutable(self::faker()->dateTime()),
         ];
+    }
+
+    public static function parish(?string $name = null, ?string $zipcode = null, ?CommunityState $state = null): Community
+    {
+        $values = array_filter([
+            FieldCommunity::TYPE->value => CommunityType::PARISH->value,
+            FieldCommunity::NAME->value => $name,
+            FieldCommunity::CONTACT_ZIPCODE->value => $zipcode,
+            FieldCommunity::STATE->value => $state?->value,
+        ], static fn (?string $value): bool => null !== $value);
+        $fields = [];
+        foreach ($values as $fieldName => $value) {
+            $fields[] = DummyFieldFactory::createOne(['name' => $fieldName, 'stringVal' => $value]);
+        }
+
+        return self::createOne(['fields' => $fields]);
     }
 
     /**
