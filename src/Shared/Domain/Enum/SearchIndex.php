@@ -10,6 +10,8 @@ enum SearchIndex: string
 
     case DIOCESE = 'diocese';
 
+    case PLACE = 'place';
+
     public function getName(): string
     {
         return 'enum_search_index';

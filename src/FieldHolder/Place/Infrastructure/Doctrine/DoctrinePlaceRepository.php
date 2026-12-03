@@ -47,6 +47,14 @@ final class DoctrinePlaceRepository extends DoctrineRepository implements PlaceR
             });
     }
 
+    public function ids(): array
+    {
+        /** @var list<string> $ids */
+        $ids = $this->query()->select('place.id')->resetDQLPart('orderBy')->getQuery()->getSingleColumnResult();
+
+        return array_map(Uuid::fromBinary(...), $ids);
+    }
+
     public function add(Place $place): void
     {
         $this->em->persist($place);
@@ -56,6 +64,13 @@ final class DoctrinePlaceRepository extends DoctrineRepository implements PlaceR
     {
         return $this->join(self::ALIAS, 'fields', 'fields')
             ->addSelect('fields')
+        ;
+    }
+
+    public function addSelectParentCommunities(): static
+    {
+        return $this->join('fields', 'communitiesVal', 'parentCommunities')
+            ->addSelect('parentCommunities')
         ;
     }
 

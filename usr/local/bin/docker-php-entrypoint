@@ -97,6 +97,7 @@ if [[ "$@" == "/usr/sbin/cron -f -l 15" ]]; then
 		sleep 5
 	done
 	bin/console -vvv app:index:communities
+	bin/console -vvv app:index:places
 fi
 
 nice php -d memory_limit=256M bin/console -n cache:clear --no-warmup

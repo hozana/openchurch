@@ -223,6 +223,21 @@ class OfficialElasticSearchHelper implements SearchHelperInterface
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    private function getPlaceMapping(): array
+    {
+        return [
+            'dynamic' => 'strict',
+            'properties' => [
+                'placeId' => ['type' => 'keyword'],
+                'parishIds' => ['type' => 'keyword'],
+                'location' => ['type' => 'geo_point'],
+            ],
+        ];
+    }
+
+    /**
      * @param array<mixed>  $bodies
      * @param array<string> $ids
      */
@@ -417,6 +432,7 @@ class OfficialElasticSearchHelper implements SearchHelperInterface
             'body' => match ($index) {
                 SearchIndex::PARISH => $this->getParishMapping(),
                 SearchIndex::DIOCESE => $this->getDioceseMapping(),
+                SearchIndex::PLACE => $this->getPlaceMapping(),
             },
         ];
 
