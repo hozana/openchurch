@@ -17,3 +17,11 @@ services:
   App\FieldHolder\Community\Infrastructure\ElasticSearch\OfficialElasticSearchHelper:
     arguments:
       $elasticsearchHost: "%env(ELASTICSEARCH_IRI)%"
+
+  # A few communes, instead of downloading them all
+  App\Admin\Domain\Service\CommuneLoaderInterface:
+    class: App\Admin\Infrastructure\Http\GeoApiCommuneLoader
+    arguments:
+      $path: "%kernel.project_dir%/tests/Admin/Fixtures/communes.php"
+    # Replaced by failing stubs in some tests
+    public: true
