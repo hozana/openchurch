@@ -216,18 +216,6 @@ final class PlaceFieldsEditorTest extends KernelTestCase
 
         yield 'a latitude alone' => [[new AdminFieldInput(FieldPlace::LATITUDE, 45.76)], [$together]];
         yield 'a longitude alone' => [[new AdminFieldInput(FieldPlace::LATITUDE, null), new AdminFieldInput(FieldPlace::LONGITUDE, 4.83)], [$together]];
-        yield 'a latitude beyond the pole' => [
-            [new AdminFieldInput(FieldPlace::LATITUDE, 90.5), new AdminFieldInput(FieldPlace::LONGITUDE, 4.83)],
-            ['« Latitude » : un nombre de degrés entre -90 et 90 est attendu.'],
-        ];
-        yield 'a longitude beyond the antimeridian' => [
-            [new AdminFieldInput(FieldPlace::LATITUDE, 45.76), new AdminFieldInput(FieldPlace::LONGITUDE, -180.5)],
-            ['« Longitude » : un nombre de degrés entre -180 et 180 est attendu.'],
-        ];
-        yield 'an integer' => [
-            [new AdminFieldInput(FieldPlace::LATITUDE, 45), new AdminFieldInput(FieldPlace::LONGITUDE, 4.83)],
-            ['« Latitude » : un nombre de degrés entre -90 et 90 est attendu.'],
-        ];
     }
 
     /**

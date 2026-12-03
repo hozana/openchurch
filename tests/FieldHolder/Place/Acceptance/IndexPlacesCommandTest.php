@@ -9,6 +9,7 @@ use App\Field\Domain\Enum\FieldReliability;
 use App\FieldHolder\Community\Domain\Service\SearchHelperInterface;
 use App\FieldHolder\Place\Application\PlaceSearchIndexer;
 use App\FieldHolder\Place\Domain\Enum\PlaceState;
+use App\FieldHolder\Place\Domain\Model\Place;
 use App\Shared\Domain\Enum\SearchIndex;
 use App\Tests\FieldHolder\Community\DummyFactory\DummyCommunityFactory;
 use App\Tests\FieldHolder\Place\DummyFactory\DummyPlaceFactory;
@@ -69,10 +70,11 @@ final class IndexPlacesCommandTest extends AcceptanceTestHelper
             'location' => ['lat' => 45.76, 'lon' => 4.83],
         ]], $fullDocuments);
 
-        $this->searchHelper->deleteIndex(SearchIndex::PLACE);
-        $this->searchHelper->createIndex(SearchIndex::PLACE);
-        $this->searchHelper->putMapping(SearchIndex::PLACE);
-        self::getContainer()->get(PlaceSearchIndexer::class)->index($place, $deleted, $unlocated);
+        // Stale documents: the incremental indexing replaces or deletes them
+        $ids = [(string) $place->id, (string) $deleted->id, (string) $unlocated->id];
+        $this->searchHelper->bulkIndex(SearchIndex::PLACE, $ids, array_map(static fn (string $id): array => ['placeId' => $id, 'location' => ['lat' => 0.0, 'lon' => 0.0]], $ids));
+        $this->searchHelper->refresh(SearchIndex::PLACE);
+        self::getContainer()->get(PlaceSearchIndexer::class)->index(...array_map(fn (string $id): Place => $this->em->find(Place::class, $id), $ids));
         self::assertSame($fullDocuments, $this->placeDocuments());
     }
 }

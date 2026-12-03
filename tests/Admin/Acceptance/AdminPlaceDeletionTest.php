@@ -23,7 +23,7 @@ use Symfony\Component\Uid\Uuid;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
- * The soft deletion of places. The communes come from tests/Admin/Fixtures/communes.json: Lyon
+ * The soft deletion of places. The communes come from tests/Admin/Fixtures/communes.php: Lyon
  * (69123) is centered on 45.758, 4.8351.
  */
 final class AdminPlaceDeletionTest extends WebTestCase

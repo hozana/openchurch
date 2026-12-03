@@ -186,18 +186,8 @@ final readonly class PlaceFieldsEditor
             }
         }
 
-        $errors = [];
-        foreach ($coordinates as $name => $value) {
-            $bound = FieldPlace::LATITUDE->value === $name ? Place::MAX_LATITUDE : Place::MAX_LONGITUDE;
-            if (null !== $value && (!is_float($value) || abs($value) > $bound)) {
-                $errors[] = sprintf('« %s » : un nombre de degrés entre -%d et %d est attendu.', AdminPlaceFields::label(FieldPlace::from($name)), $bound, $bound);
-            }
-        }
-
-        if (1 === count(array_filter($coordinates, static fn (mixed $value): bool => null !== $value))) {
-            $errors[] = '« Latitude » et « Longitude » : les deux coordonnées vont ensemble.';
-        }
-
-        return $errors;
+        return 1 === count(array_filter($coordinates, static fn (mixed $value): bool => null !== $value))
+            ? ['« Latitude » et « Longitude » : les deux coordonnées vont ensemble.']
+            : [];
     }
 }

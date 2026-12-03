@@ -285,6 +285,7 @@ class OfficialElasticSearchService implements SearchServiceInterface
     public function searchNearbyParishes(float $latitude, float $longitude, float $radius, int $limit): array
     {
         $point = ['lat' => $latitude, 'lon' => $longitude];
+        /** @var array{aggregations: array{parishes: array{buckets: list<array{key: string, distance: array{value: float}}>}}} $results */
         $results = $this->elasticSearchHelper->search(SearchIndex::PLACE, [
             'query' => self::nearbyPlacesQuery($point, $radius),
             'size' => 0,
@@ -298,23 +299,17 @@ class OfficialElasticSearchService implements SearchServiceInterface
             ]],
         ]);
 
-        $aggregations = $results['aggregations'] ?? null;
-        $parishes = is_array($aggregations) && is_array($aggregations['parishes'] ?? null) ? $aggregations['parishes']['buckets'] ?? null : null;
-        $nearby = [];
-        foreach (is_array($parishes) ? $parishes : [] as $parish) {
-            $distance = is_array($parish) && is_array($parish['distance'] ?? null) ? $parish['distance']['value'] ?? null : null;
-            if (is_array($parish) && is_string($parish['key'] ?? null) && (is_float($distance) || is_int($distance))) {
-                // arcDistance is in m
-                $nearby[] = new NearbyParish($parish['key'], $distance / 1000);
-            }
-        }
-
-        return $nearby;
+        // arcDistance is in m
+        return array_map(
+            static fn (array $parish): NearbyParish => new NearbyParish($parish['key'], $parish['distance']['value'] / 1000),
+            $results['aggregations']['parishes']['buckets'],
+        );
     }
 
     public function searchNearbyPlaces(float $latitude, float $longitude, float $radius, int $limit): array
     {
         $point = ['lat' => $latitude, 'lon' => $longitude];
+        /** @var array{hits: array{hits: list<array{fields: array{placeId: list<string>, parishIds?: list<string>}, sort: array{float}}>}} $results */
         $results = $this->elasticSearchHelper->search(SearchIndex::PLACE, [
             'query' => self::nearbyPlacesQuery($point, $radius),
             // The id makes the order of the ties stable
@@ -327,21 +322,10 @@ class OfficialElasticSearchService implements SearchServiceInterface
             '_source' => false,
         ]);
 
-        $hits = $results['hits'] ?? null;
-        $rows = is_array($hits) ? $hits['hits'] ?? null : null;
-        $places = [];
-        foreach (is_array($rows) ? $rows : [] as $row) {
-            $fields = is_array($row) ? $row['fields'] ?? null : null;
-            $sort = is_array($row) ? $row['sort'] ?? null : null;
-            $distance = is_array($sort) ? $sort[0] ?? null : null;
-            $placeIds = is_array($fields) ? $fields['placeId'] ?? null : null;
-            $parishIds = is_array($fields) ? $fields['parishIds'] ?? [] : [];
-            if (is_array($placeIds) && is_string($placeIds[0] ?? null) && (is_float($distance) || is_int($distance))) {
-                $places[] = new NearbyPlace($placeIds[0], is_array($parishIds) ? array_values(array_filter($parishIds, is_string(...))) : [], (float) $distance);
-            }
-        }
-
-        return $places;
+        return array_map(
+            static fn (array $hit): NearbyPlace => new NearbyPlace($hit['fields']['placeId'][0], $hit['fields']['parishIds'] ?? [], $hit['sort'][0]),
+            $results['hits']['hits'],
+        );
     }
 
     public function findParish(string $id): ?Community

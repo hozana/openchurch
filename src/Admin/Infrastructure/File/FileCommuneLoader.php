@@ -25,7 +25,7 @@ final class FileCommuneLoader implements CommuneLoaderInterface
 {
     public const string DOWNLOAD_URL = 'https://geo.api.gouv.fr/communes?type=commune-actuelle,arrondissement-municipal&fields=code,nom,codesPostaux,centre,population&format=json';
 
-    /** @var array<string, CompiledCommune>|null by code, the most populated first */
+    /** @var array<int|string, CompiledCommune>|null by code, the most populated first */
     private ?array $communes = null;
 
     public function __construct(
@@ -72,7 +72,7 @@ final class FileCommuneLoader implements CommuneLoaderInterface
     }
 
     /**
-     * @return array<string, CompiledCommune> by code, the most populated first
+     * @return array<int|string, CompiledCommune> by code, the most populated first
      */
     private function communes(): array
     {
@@ -81,7 +81,7 @@ final class FileCommuneLoader implements CommuneLoaderInterface
                 $this->download();
             }
 
-            /** @var array<string, CompiledCommune> $communes */
+            /** @var array<int|string, CompiledCommune> $communes */
             $communes = require $this->path;
             $this->communes = $communes;
         }

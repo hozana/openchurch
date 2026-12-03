@@ -107,7 +107,8 @@ final class DoctrineFieldListener implements ResetInterface
             $index();
         } catch (Throwable $e) {
             // Whatever the failure, the data is already written: reporting an error would wrongly tell it wasn't
-            $this->logger->error(sprintf('Could not index %s {ids}: {message}', $holderType), [
+            $this->logger->error('Could not index {type} {ids}: {message}', [
+                'type' => $holderType,
                 'ids' => implode(', ', array_map(static fn (Community|Place $holder): string => (string) $holder->id?->toString(), $holders)),
                 'message' => $e->getMessage(),
                 'exception' => $e,

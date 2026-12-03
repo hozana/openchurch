@@ -61,11 +61,15 @@ final class DoctrineFieldListenerUnitTest extends TestCase
         $searchHelper = $this->createMock(SearchHelperInterface::class);
         $searchHelper->expects(self::once())->method('bulkWrite')->willThrowException($failure);
         $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects(self::once())->method('error')->with('Could not index places {ids}: {message}');
-        $place = self::place();
+        $logger->expects(self::once())->method('error')->with('Could not index {type} {ids}: {message}', self::callback(static fn (array $context): bool => 'places' === $context['type']));
+        $place = new Place();
+        $place->id = Uuid::v7();
+        $field = new Field();
+        $field->name = FieldPlace::STATE->value;
+        $place->addField($field);
 
         $listener = $this->listener($searchHelper, $logger);
-        $listener->onFieldChange(self::field($place, FieldPlace::STATE));
+        $listener->onFieldChange($field);
         $listener->postFlush();
     }
 
@@ -87,22 +91,5 @@ final class DoctrineFieldListenerUnitTest extends TestCase
             new PlaceSearchIndexer($searchHelper, $this->createStub(PlaceRepositoryInterface::class)),
             $logger,
         );
-    }
-
-    private static function place(): Place
-    {
-        $place = new Place();
-        $place->id = Uuid::v7();
-
-        return $place;
-    }
-
-    private static function field(Place $place, FieldPlace $name): Field
-    {
-        $field = new Field();
-        $field->name = $name->value;
-        $place->addField($field);
-
-        return $field;
     }
 }

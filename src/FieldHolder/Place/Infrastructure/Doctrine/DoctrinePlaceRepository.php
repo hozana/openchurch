@@ -51,7 +51,7 @@ final class DoctrinePlaceRepository extends DoctrineRepository implements PlaceR
     public function ids(): array
     {
         /** @var list<string> $ids */
-        $ids = $this->query()->select('place.id')->getQuery()->getSingleColumnResult();
+        $ids = $this->query()->select('place.id')->resetDQLPart('orderBy')->getQuery()->getSingleColumnResult();
 
         return array_map(Uuid::fromBinary(...), $ids);
     }

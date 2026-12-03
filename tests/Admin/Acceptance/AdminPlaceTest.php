@@ -27,7 +27,7 @@ use Symfony\Component\DomCrawler\Crawler;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
- * The places around a commune, grouped by parish. The communes come from tests/Admin/Fixtures/communes.json: Lyon
+ * The places around a commune, grouped by parish. The communes come from tests/Admin/Fixtures/communes.php: Lyon
  * (69123) is centered on 45.758, 4.8351.
  */
 final class AdminPlaceTest extends WebTestCase
