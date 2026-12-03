@@ -22,19 +22,6 @@ interface SearchHelperInterface
      */
     public function bulkWrite(array $documents, array $deletions = []): void;
 
-    /**
-     * Creates the index with its mapping, unless it exists.
-     */
-    public function ensureIndex(SearchIndex $index): void;
-
-    /**
-     * Deletes the documents matching the query, including those indexed since the last refresh. A missing index has
-     * nothing to delete; a partial failure throws.
-     *
-     * @param array<string, mixed> $query an Elasticsearch query, such as ['term' => ['id' => '…']]
-     */
-    public function deleteByQuery(SearchIndex $index, array $query): void;
-
     public function createIndex(SearchIndex $index): mixed;
 
     /**

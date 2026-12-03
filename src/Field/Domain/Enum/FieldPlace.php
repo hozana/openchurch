@@ -39,7 +39,6 @@ enum FieldPlace: string
 
     case NAME = 'name';
     case TYPE = 'type';
-    /** Whether the place is the parish church of its parish: independent of the type, a cathedral can be one */
     case IS_PARISH_CHURCH = 'isParishChurch';
     case WEBSITE = 'website';
     case CAPACITY = 'capacity';

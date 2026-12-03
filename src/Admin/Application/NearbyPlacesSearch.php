@@ -6,6 +6,8 @@ namespace App\Admin\Application;
 
 use App\Admin\Domain\Model\Commune;
 use App\FieldHolder\Community\Application\NearbyParishSearch;
+use App\FieldHolder\Community\Domain\Enum\CommunityType;
+use App\FieldHolder\Community\Domain\Repository\CommunityRepositoryInterface;
 use App\FieldHolder\Community\Domain\Service\NearbyPlace;
 use App\FieldHolder\Community\Domain\Service\SearchServiceInterface;
 use App\FieldHolder\Place\Domain\Model\Place;
@@ -24,7 +26,7 @@ final readonly class NearbyPlacesSearch
     /** In km: the default one of the API among them */
     public const array RADII = [2.0, 5.0, NearbyParishSearch::DEFAULT_RADIUS, 20.0, NearbyParishSearch::MAX_RADIUS];
 
-    /** Elasticsearch refuses to return more hits than its index.max_result_window setting (10,000 by default) */
+    /** index.max_result_window of Elasticsearch */
     public const int MAX_PLACES = 10_000;
 
     /** The places without parish shown, the nearest ones */
@@ -32,6 +34,7 @@ final readonly class NearbyPlacesSearch
 
     public function __construct(
         private NearbyParishSearch $nearbyParishSearch,
+        private CommunityRepositoryInterface $communityRepo,
         private SearchServiceInterface $searchService,
         private PlaceRepositoryInterface $placeRepo,
         private CommunityLabeler $communityLabeler,
@@ -44,24 +47,21 @@ final readonly class NearbyPlacesSearch
     public function search(Commune $commune, float $radius, int $page): NearbyPlacesPage
     {
         // The same parishes as the API, the zip codes of the commune completing them
-        $parishDistances = $this->nearbyParishSearch->find($commune->latitude, $commune->longitude, $radius, $commune->zipcodes);
-        // All the documents of the radius, even for a page of 20 parishes: the places without parish are those having
-        // none of their documents in a parish of any page
+        $parishDistances = $this->activeParishes($this->nearbyParishSearch->find($commune->latitude, $commune->longitude, $radius, $commune->zipcodes));
+        // All the places of the radius, even for a page of 20 parishes: the places without parish are those in no
+        // parish of any page
         $documents = $this->searchService->searchNearbyPlaces($commune->latitude, $commune->longitude, $radius, self::MAX_PLACES);
 
         $documentsByParish = [];
-        $attachedPlaceIds = [];
-        foreach ($documents as $document) {
-            if (null !== $document->parishId && array_key_exists($document->parishId, $parishDistances)) {
-                $documentsByParish[$document->parishId][] = $document;
-                $attachedPlaceIds[$document->placeId] = true;
-            }
-        }
-        // A place which only belongs to parishes left out of the results (deleted ones, for instance) is shown once
         $documentsWithoutParish = [];
         foreach ($documents as $document) {
-            if (!isset($attachedPlaceIds[$document->placeId])) {
-                $documentsWithoutParish[$document->placeId] ??= $document;
+            // Including the places which only belong to parishes left out of the results (deleted ones, for instance)
+            $parishIds = array_filter($document->parishIds, static fn (string $parishId): bool => array_key_exists($parishId, $parishDistances));
+            foreach ($parishIds as $parishId) {
+                $documentsByParish[$parishId][] = $document;
+            }
+            if ([] === $parishIds) {
+                $documentsWithoutParish[] = $document;
             }
         }
 
@@ -69,7 +69,7 @@ final readonly class NearbyPlacesSearch
         $lastPage = max(1, (int) ceil(count($parishIds) / self::PAGE_SIZE));
         $page = max(1, min($page, $lastPage));
         $pageParishIds = array_slice($parishIds, ($page - 1) * self::PAGE_SIZE, self::PAGE_SIZE);
-        $shownWithoutParish = $page === $lastPage ? array_slice(array_values($documentsWithoutParish), 0, self::MAX_PLACES_WITHOUT_PARISH) : [];
+        $shownWithoutParish = $page === $lastPage ? array_slice($documentsWithoutParish, 0, self::MAX_PLACES_WITHOUT_PARISH) : [];
 
         $shownDocuments = $shownWithoutParish;
         foreach ($pageParishIds as $parishId) {
@@ -101,6 +101,29 @@ final readonly class NearbyPlacesSearch
     }
 
     /**
+     * The active parishes, as the API keeps them.
+     *
+     * @param array<string, ?float> $parishDistances indexed by parish id
+     *
+     * @return array<string, ?float> in the same order
+     */
+    private function activeParishes(array $parishDistances): array
+    {
+        if ([] === $parishDistances) {
+            return [];
+        }
+
+        $active = $this->communityRepo
+            ->ofIds(array_map(Uuid::fromString(...), array_keys($parishDistances)))
+            ->withType(CommunityType::PARISH->value)
+            ->withActive()
+            ->ids()
+        ;
+
+        return array_intersect_key($parishDistances, array_flip(array_map(static fn (Uuid $id): string => $id->toString(), $active)));
+    }
+
+    /**
      * The places of the documents, read in the database: the displayed values are the retained ones, and a place
      * deleted meanwhile is left out.
      *
@@ -112,9 +135,7 @@ final readonly class NearbyPlacesSearch
     {
         $ids = [];
         foreach ($documents as $document) {
-            if (Uuid::isValid($document->placeId)) {
-                $ids[$document->placeId] = Uuid::fromString($document->placeId);
-            }
+            $ids[$document->placeId] = Uuid::fromString($document->placeId);
         }
         if ([] === $ids) {
             return [];

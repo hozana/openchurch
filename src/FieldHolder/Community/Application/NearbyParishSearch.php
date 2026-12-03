@@ -6,19 +6,13 @@ namespace App\FieldHolder\Community\Application;
 
 use App\FieldHolder\Community\Domain\Enum\CommunityType;
 use App\FieldHolder\Community\Domain\Exception\InvalidNearbySearchException;
-use App\FieldHolder\Community\Domain\Model\Community;
 use App\FieldHolder\Community\Domain\Repository\CommunityRepositoryInterface;
 use App\FieldHolder\Community\Domain\Service\SearchServiceInterface;
-use InvalidArgumentException;
-use LogicException;
-use Psr\Log\LoggerInterface;
-use Symfony\Component\Uid\Uuid;
+use App\FieldHolder\Place\Domain\Model\Place;
 
 /**
- * The parishes near a point: those having an active place within the radius, nearest first, then those whose contact
- * zip code is one of the given ones. Deleted parishes are left out: their state is read in the database, the index
- * only knows the places.
- * The index shows the writes of the places after its refresh, within a second.
+ * The parishes having a place within the radius, nearest first, then the active ones of the zip codes: the callers
+ * keep the active parishes.
  */
 final readonly class NearbyParishSearch
 {
@@ -28,13 +22,12 @@ final readonly class NearbyParishSearch
     /** In km */
     public const float MAX_RADIUS = 50.0;
 
-    /** Bound of the parishes found by proximity, far above the parishes of a 50 km radius around Paris */
+    /** Far above the parishes within 50 km of Paris */
     public const int MAX_NEARBY_PARISHES = 2000;
 
     public function __construct(
         private SearchServiceInterface $searchService,
         private CommunityRepositoryInterface $communityRepo,
-        private LoggerInterface $logger,
     ) {
     }
 
@@ -55,45 +48,16 @@ final readonly class NearbyParishSearch
     }
 
     /**
-     * Same search as search(), from a valid position.
-     *
      * @param float        $radius   in km, greater than 0 and up to MAX_RADIUS
      * @param list<string> $zipcodes
      *
-     * @return array<string, ?float> the distances in km, indexed by parish id, in the order of the results: null for
-     *                               the parishes found by zip code
+     * @return array<string, ?float> see search()
      */
     public function find(float $latitude, float $longitude, float $radius, array $zipcodes): array
     {
-        if ($radius <= 0 || $radius > self::MAX_RADIUS) {
-            throw new InvalidArgumentException(sprintf('The radius must be greater than 0 and up to %s km, %s given.', self::MAX_RADIUS, $radius));
-        }
-
-        $nearby = $this->searchService->searchNearestParishes($latitude, $longitude, $radius, self::MAX_NEARBY_PARISHES);
-        if (self::MAX_NEARBY_PARISHES === count($nearby)) {
-            // The position of the user is personal data: it isn't logged
-            $this->logger->warning('A search of the nearby parishes within {radius} km reached its bound of {max}: the farthest ones are left out', [
-                'radius' => $radius,
-                'max' => self::MAX_NEARBY_PARISHES,
-            ]);
-        }
-        $distances = [];
-        foreach ($nearby as $parish) {
-            $distances[$parish->id] = round($parish->distance, 2);
-        }
-
         $results = [];
-        if ([] !== $distances) {
-            $active = $this->communityRepo
-                ->ofIds(array_map(Uuid::fromString(...), array_keys($distances)))
-                ->withType(CommunityType::PARISH->value)
-                ->withActive()
-            ;
-            // ofIds() keeps the order of the ids: nearest first
-            foreach ($active as $parish) {
-                $id = self::id($parish);
-                $results[$id] = $distances[$id] ?? null;
-            }
+        foreach ($this->searchService->searchNearbyParishes($latitude, $longitude, $radius, self::MAX_NEARBY_PARISHES) as $parish) {
+            $results[$parish->id] = round($parish->distance, 2);
         }
 
         if ([] !== $zipcodes) {
@@ -104,7 +68,7 @@ final readonly class NearbyParishSearch
                 ->sortByName()
             ;
             foreach ($byZipcode as $parish) {
-                $results[self::id($parish)] ??= null;
+                $results[(string) $parish->id] ??= null;
             }
         }
 
@@ -116,18 +80,13 @@ final readonly class NearbyParishSearch
      */
     private static function point(string $near): array
     {
-        $coordinates = explode(',', $near);
-        if (2 !== count($coordinates) || !is_numeric(trim($coordinates[0])) || !is_numeric(trim($coordinates[1]))) {
-            throw new InvalidNearbySearchException(sprintf('near must be "<latitude>,<longitude>", "%s" given', $near));
+        $coordinates = array_map(trim(...), explode(',', $near));
+        if (2 !== count($coordinates) || !is_numeric($coordinates[0]) || !is_numeric($coordinates[1])
+            || abs((float) $coordinates[0]) > Place::MAX_LATITUDE || abs((float) $coordinates[1]) > Place::MAX_LONGITUDE) {
+            throw new InvalidNearbySearchException(sprintf('near must be a "<latitude>,<longitude>" position, "%s" given', $near));
         }
 
-        $latitude = (float) trim($coordinates[0]);
-        $longitude = (float) trim($coordinates[1]);
-        if (abs($latitude) > 90 || abs($longitude) > 180) {
-            throw new InvalidNearbySearchException(sprintf('near must be a valid position, "%s" given', $near));
-        }
-
-        return [$latitude, $longitude];
+        return [(float) $coordinates[0], (float) $coordinates[1]];
     }
 
     private static function radius(?string $radius): float
@@ -141,10 +100,5 @@ final readonly class NearbyParishSearch
         }
 
         return (float) $radius;
-    }
-
-    private static function id(Community $community): string
-    {
-        return $community->id?->toString() ?? throw new LogicException('A stored parish has an id');
     }
 }

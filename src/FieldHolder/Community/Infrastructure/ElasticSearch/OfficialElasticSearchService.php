@@ -10,11 +10,8 @@ use App\FieldHolder\Community\Domain\Service\NearbyPlace;
 use App\FieldHolder\Community\Domain\Service\SearchHelperInterface;
 use App\FieldHolder\Community\Domain\Service\SearchResult;
 use App\FieldHolder\Community\Domain\Service\SearchServiceInterface;
-use App\FieldHolder\Place\Domain\Enum\PlaceState;
 use App\Shared\Domain\Enum\SearchIndex;
-use Elastic\Elasticsearch\Exception\ClientResponseException;
 use stdClass;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Uid\Uuid;
 
 class OfficialElasticSearchService implements SearchServiceInterface
@@ -285,55 +282,62 @@ class OfficialElasticSearchService implements SearchServiceInterface
         ];
     }
 
-    public function searchNearestParishes(float $latitude, float $longitude, float $radius, int $limit): array
+    public function searchNearbyParishes(float $latitude, float $longitude, float $radius, int $limit): array
     {
         $point = ['lat' => $latitude, 'lon' => $longitude];
-        $query = [
-            'query' => self::nearbyPlacesQuery($point, $radius, [['exists' => ['field' => 'parishId']]]),
-            // The documents of a place share its distance: the parish id makes the order of the ties stable
-            'sort' => [
-                ['_geo_distance' => ['location' => $point, 'order' => 'asc', 'unit' => 'km']],
-                ['parishId' => ['order' => 'asc']],
-            ],
-            // A parish has a document per place: keep the nearest one
-            'collapse' => ['field' => 'parishId'],
-            'size' => $limit,
-            '_source' => false,
-        ];
+        $results = $this->elasticSearchHelper->search(SearchIndex::PLACE, [
+            'query' => self::nearbyPlacesQuery($point, $radius),
+            'size' => 0,
+            'aggs' => ['parishes' => [
+                // The distance of a parish is the one of its nearest place: the id makes the order of the ties stable
+                'terms' => ['field' => 'parishIds', 'size' => $limit, 'order' => [['distance' => 'asc'], ['_key' => 'asc']]],
+                'aggs' => ['distance' => ['min' => ['script' => [
+                    'source' => "doc['location'].arcDistance(params.lat, params.lon)",
+                    'params' => $point,
+                ]]]],
+            ]],
+        ]);
 
-        $parishes = [];
-        foreach ($this->searchPlaces($query) as $hit) {
-            $parishId = self::keyword($hit['fields'], 'parishId');
-            if (null !== $parishId) {
-                $parishes[] = new NearbyParish($parishId, $hit['distance']);
+        $aggregations = $results['aggregations'] ?? null;
+        $parishes = is_array($aggregations) && is_array($aggregations['parishes'] ?? null) ? $aggregations['parishes']['buckets'] ?? null : null;
+        $nearby = [];
+        foreach (is_array($parishes) ? $parishes : [] as $parish) {
+            $distance = is_array($parish) && is_array($parish['distance'] ?? null) ? $parish['distance']['value'] ?? null : null;
+            if (is_array($parish) && is_string($parish['key'] ?? null) && (is_float($distance) || is_int($distance))) {
+                // arcDistance is in m
+                $nearby[] = new NearbyParish($parish['key'], $distance / 1000);
             }
         }
 
-        return $parishes;
+        return $nearby;
     }
 
     public function searchNearbyPlaces(float $latitude, float $longitude, float $radius, int $limit): array
     {
         $point = ['lat' => $latitude, 'lon' => $longitude];
-        $query = [
+        $results = $this->elasticSearchHelper->search(SearchIndex::PLACE, [
             'query' => self::nearbyPlacesQuery($point, $radius),
-            // The documents of a place share its distance: the ids make the order of the ties stable
+            // The id makes the order of the ties stable
             'sort' => [
                 ['_geo_distance' => ['location' => $point, 'order' => 'asc', 'unit' => 'km']],
                 ['placeId' => ['order' => 'asc']],
-                ['parishId' => ['order' => 'asc']],
             ],
-            // Read from the doc values, without loading the source of each hit
-            'docvalue_fields' => ['placeId', 'parishId'],
+            'docvalue_fields' => ['placeId', 'parishIds'],
             'size' => $limit,
             '_source' => false,
-        ];
+        ]);
 
+        $hits = $results['hits'] ?? null;
+        $rows = is_array($hits) ? $hits['hits'] ?? null : null;
         $places = [];
-        foreach ($this->searchPlaces($query) as $hit) {
-            $placeId = self::keyword($hit['fields'], 'placeId');
-            if (null !== $placeId) {
-                $places[] = new NearbyPlace($placeId, self::keyword($hit['fields'], 'parishId'), $hit['distance']);
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $fields = is_array($row) ? $row['fields'] ?? null : null;
+            $sort = is_array($row) ? $row['sort'] ?? null : null;
+            $distance = is_array($sort) ? $sort[0] ?? null : null;
+            $placeIds = is_array($fields) ? $fields['placeId'] ?? null : null;
+            $parishIds = is_array($fields) ? $fields['parishIds'] ?? [] : [];
+            if (is_array($placeIds) && is_string($placeIds[0] ?? null) && (is_float($distance) || is_int($distance))) {
+                $places[] = new NearbyPlace($placeIds[0], is_array($parishIds) ? array_values(array_filter($parishIds, is_string(...))) : [], (float) $distance);
             }
         }
 
@@ -390,63 +394,13 @@ class OfficialElasticSearchService implements SearchServiceInterface
     }
 
     /**
-     * @param array<mixed> $fields the fields of a hit, each one a list of values
-     */
-    private static function keyword(array $fields, string $name): ?string
-    {
-        $values = $fields[$name] ?? null;
-        $value = is_array($values) ? $values[0] ?? null : null;
-
-        return is_string($value) ? $value : null;
-    }
-
-    /**
      * @param array{lat: float, lon: float} $point
-     * @param list<array<string, mixed>>    $filters
      *
      * @return array<string, mixed>
      */
-    private static function nearbyPlacesQuery(array $point, float $radius, array $filters = []): array
+    private static function nearbyPlacesQuery(array $point, float $radius): array
     {
-        return ['bool' => [
-            'filter' => [...$filters, ['geo_distance' => ['distance' => "{$radius}km", 'location' => $point]]],
-            // Deleted places leave the index: in case a concurrent write left one
-            'must_not' => [['term' => ['state' => PlaceState::DELETED->value]]],
-        ]];
-    }
-
-    /**
-     * Searches the places index, sorted by distance first.
-     *
-     * @param array<string, mixed> $query
-     *
-     * @return list<array{fields: array<mixed>, distance: float}> the hits: their fields and their distance in km
-     */
-    private function searchPlaces(array $query): array
-    {
-        try {
-            $results = $this->elasticSearchHelper->search(SearchIndex::PLACE, $query);
-        } catch (ClientResponseException $e) {
-            // No index yet: no place was written since the deployment, nor was app:index:places run
-            if (Response::HTTP_NOT_FOUND !== $e->getCode()) {
-                throw $e;
-            }
-
-            return [];
-        }
-
-        $hits = $results['hits'] ?? null;
-        $rows = is_array($hits) ? $hits['hits'] ?? null : null;
-        $places = [];
-        foreach (is_array($rows) ? $rows : [] as $row) {
-            $fields = is_array($row) ? $row['fields'] ?? null : null;
-            $sort = is_array($row) ? $row['sort'] ?? null : null;
-            $distance = is_array($sort) ? $sort[0] ?? null : null;
-            if (is_array($fields) && (is_float($distance) || is_int($distance))) {
-                $places[] = ['fields' => $fields, 'distance' => (float) $distance];
-            }
-        }
-
-        return $places;
+        // In m: a float in km could be formatted as "1.0E-5km"
+        return ['bool' => ['filter' => [['geo_distance' => ['distance' => $radius * 1000, 'location' => $point]]]]];
     }
 }

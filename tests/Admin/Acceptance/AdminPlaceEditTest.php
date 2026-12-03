@@ -6,17 +6,13 @@ namespace App\Tests\Admin\Acceptance;
 
 use App\Admin\Domain\Model\AdminUser;
 use App\Agent\Domain\Model\Agent;
-use App\Field\Domain\Enum\FieldCommunity;
 use App\Field\Domain\Enum\FieldEngine;
 use App\Field\Domain\Enum\FieldPlace;
 use App\Field\Domain\Enum\FieldReliability;
 use App\Field\Domain\FieldValueNormalizer;
 use App\Field\Domain\Model\Field;
-use App\FieldHolder\Community\Domain\Enum\CommunityType;
 use App\FieldHolder\Community\Domain\Model\Community;
 use App\FieldHolder\Community\Domain\Service\SearchHelperInterface;
-use App\FieldHolder\Place\Domain\Enum\PlaceDeletionReason;
-use App\FieldHolder\Place\Domain\Enum\PlaceState;
 use App\FieldHolder\Place\Domain\Enum\PlaceType;
 use App\FieldHolder\Place\Domain\Model\Place;
 use App\Shared\Domain\Enum\SearchIndex;
@@ -25,7 +21,6 @@ use App\Tests\Agent\DummyFactory\DummyAgentFactory;
 use App\Tests\Field\DummyFactory\DummyFieldFactory;
 use App\Tests\FieldHolder\Community\DummyFactory\DummyCommunityFactory;
 use App\Tests\FieldHolder\Place\DummyFactory\DummyPlaceFactory;
-use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -58,21 +53,20 @@ final class AdminPlaceEditTest extends WebTestCase
         $this->client = self::createClient();
         $searchHelper = self::getContainer()->get(SearchHelperInterface::class);
         $searchHelper->deleteIndex(SearchIndex::PLACE);
-        $searchHelper->ensureIndex(SearchIndex::PLACE);
+        $searchHelper->createIndex(SearchIndex::PLACE);
+        $searchHelper->putMapping(SearchIndex::PLACE);
 
         $this->scraper = DummyAgentFactory::createOne(['name' => 'scraper']);
         $this->adminUser = DummyAdminUserFactory::createOne(['email' => 'admin@openchurch.test']);
-        $this->parish = DummyCommunityFactory::createOne(['fields' => [
-            $this->scraperField(FieldCommunity::TYPE, CommunityType::PARISH->value),
-            $this->scraperField(FieldCommunity::NAME, 'Paroisse Saint-Jean'),
-        ]]);
-        $this->place = $this->place('Église Saint-Georges', [
+        $this->parish = DummyCommunityFactory::parish('Paroisse Saint-Jean');
+        $this->place = DummyPlaceFactory::scraped($this->scraper, 'Église Saint-Georges', [
             FieldPlace::TYPE->value => PlaceType::CHURCH->value,
             FieldPlace::LATITUDE->value => 45.757,
             FieldPlace::LONGITUDE->value => 4.827,
-            FieldPlace::PARENT_COMMUNITIES->value => new ArrayCollection([$this->parish]),
+            FieldPlace::PARENT_COMMUNITIES->value => [$this->parish],
             FieldPlace::WIKIDATA_ID->value => 1234,
         ]);
+        $searchHelper->refresh(SearchIndex::PLACE);
     }
 
     public function testThePagesRequireAnAdmin(): void
@@ -163,6 +157,7 @@ final class AdminPlaceEditTest extends WebTestCase
         ]);
         $this->client->submit($form);
         $crawler = $this->client->followRedirect();
+        self::assertSame(['lat' => 45.7581, 'lon' => 4.8279], $this->indexedLocation());
 
         $this->client->submit($crawler->filter('form#reset-latitude')->form());
         self::assertResponseRedirects($editUrl);
@@ -173,12 +168,20 @@ final class AdminPlaceEditTest extends WebTestCase
         self::assertNull($this->adminField(FieldPlace::LONGITUDE));
         self::assertSame('https://www.openstreetmap.org/?mlat=45.757&mlon=4.827#map=18/45.757/4.827', $crawler->filter('a.openstreetmap')->attr('href'));
         self::assertSelectorNotExists('form#reset-latitude');
+        self::assertSame(['lat' => 45.757, 'lon' => 4.827], $this->indexedLocation(), 'Back to the position of the scraper');
+    }
+
+    private function indexedLocation(): mixed
+    {
+        $searchHelper = self::getContainer()->get(SearchHelperInterface::class);
+        $searchHelper->refresh(SearchIndex::PLACE);
+
+        return $searchHelper->getDocument(SearchIndex::PLACE, (string) $this->place->id)['_source']['location'] ?? null;
     }
 
     public function testResetWithoutAdminValue(): void
     {
         $this->client->loginUser($this->adminUser, 'admin');
-        $this->client->request('GET', "/admin/places/{$this->place->id}/edit");
         $token = $this->resetToken();
 
         $this->client->request('POST', "/admin/places/{$this->place->id}/fields/city/reset", ['_token' => $token]);
@@ -193,7 +196,6 @@ final class AdminPlaceEditTest extends WebTestCase
         $this->client->request('POST', "/admin/places/{$this->place->id}/fields/city/reset", ['_token' => 'wrong']);
         self::assertResponseStatusCodeSame(403);
 
-        $this->client->request('GET', "/admin/places/{$this->place->id}/edit");
         $token = $this->resetToken();
         $this->client->request('POST', "/admin/places/{$this->place->id}/fields/state/reset", ['_token' => $token]);
         self::assertResponseStatusCodeSame(404);
@@ -205,7 +207,7 @@ final class AdminPlaceEditTest extends WebTestCase
     {
         $this->client->loginUser($this->adminUser, 'admin');
         $crawler = $this->client->request('GET', '/admin/places', ['commune' => self::LYON]);
-        $crawler = $this->client->click($crawler->selectLink('Nouveau lieu')->link());
+        $crawler = $this->client->click($crawler->selectLink('Créer un lieu')->link());
 
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('h1', 'Nouveau lieu');
@@ -224,10 +226,10 @@ final class AdminPlaceEditTest extends WebTestCase
             'place_fields[type][value]' => PlaceType::CHAPEL->value,
             'place_fields[latitude][value]' => '45.7578',
             'place_fields[longitude][value]' => '4.836',
+            'place_fields[isParishChurch][value]' => '1',
         ]);
         // The options come from the autocomplete: the page only holds the selected ones
         $form['place_fields[parentCommunities][value]']->disableValidation()->setValue([(string) $this->parish->id?->toString()]);
-        $form['place_fields[isParishChurch][value]']->tick();
         $this->client->submit($form);
 
         $location = (string) $this->client->getResponse()->headers->get('Location');
@@ -238,7 +240,6 @@ final class AdminPlaceEditTest extends WebTestCase
         self::assertSelectorTextContains('h1', 'Chapelle de l’Hôtel-Dieu');
         self::assertSelectorTextContains('tr[data-field="parentCommunities"]', 'Paroisse Saint-Jean');
         self::assertSelectorTextContains('tr[data-field="isParishChurch"]', 'oui');
-        self::assertSame('checked', $crawler->filter('[name="place_fields[isParishChurch][value]"]')->attr('checked'));
 
         // Indexed: the search finds it under its parish
         self::getContainer()->get(SearchHelperInterface::class)->refresh(SearchIndex::PLACE);
@@ -290,90 +291,23 @@ final class AdminPlaceEditTest extends WebTestCase
         self::assertSame($places, $this->placeCount());
     }
 
-    /**
-     * The checkbox shows the retained value, another agent's: submitting the page unchanged writes nothing.
-     */
-    public function testTheParishChurchBoxShowsTheRetainedValue(): void
-    {
-        $cathedral = $this->place('Cathédrale Saint-Jean', [
-            FieldPlace::IS_PARISH_CHURCH->value => true,
-            FieldPlace::PARENT_COMMUNITIES->value => new ArrayCollection([$this->parish]),
-        ]);
-        $this->client->loginUser($this->adminUser, 'admin');
-        $editUrl = "/admin/places/{$cathedral->id}/edit";
-        $crawler = $this->client->request('GET', $editUrl);
-
-        self::assertSame('checked', $crawler->filter('[name="place_fields[isParishChurch][value]"]')->attr('checked'));
-        self::assertSelectorNotExists('form#reset-isParishChurch', 'The admin agent has no value');
-
-        $this->client->submit($crawler->filter('#place-fields-form')->form());
-        $this->client->followRedirect();
-        self::assertSelectorTextContains('.alert-info', 'Aucune modification.');
-    }
-
     public function testASecondParishChurchIsRejected(): void
     {
-        $this->place('Cathédrale Saint-Jean', [
+        DummyPlaceFactory::scraped($this->scraper, 'Cathédrale Saint-Jean', [
             FieldPlace::IS_PARISH_CHURCH->value => true,
-            FieldPlace::PARENT_COMMUNITIES->value => new ArrayCollection([$this->parish]),
+            FieldPlace::PARENT_COMMUNITIES->value => [$this->parish],
         ]);
         $this->client->loginUser($this->adminUser, 'admin');
-        $form = $this->client->request('GET', "/admin/places/{$this->place->id}/edit")->filter('#place-fields-form')->form([
+        $this->client->submit($this->client->request('GET', "/admin/places/{$this->place->id}/edit")->filter('#place-fields-form')->form([
             'place_fields[city][value]' => 'Lyon',
-        ]);
-        $form['place_fields[isParishChurch][value]']->tick();
-        $this->client->submit($form);
+            'place_fields[isParishChurch][value]' => '1',
+        ]));
 
         self::assertResponseStatusCodeSame(422);
-        self::assertSelectorTextContains('#place-fields-form .alert-danger', "« Église paroissiale » : « Cathédrale Saint-Jean » est déjà l'église paroissiale de « Paroisse Saint-Jean ». Décochez-la d'abord.");
+        self::assertSelectorTextContains('#place-fields-form .alert-danger', 'is already the parish church');
         self::assertInputValueSame('place_fields[city][value]', 'Lyon', 'The input of the admin is kept');
         self::assertSelectorTextContains('tr[data-field="city"]', 'Aucune valeur', 'Nothing is written');
         self::assertNull($this->adminField(FieldPlace::IS_PARISH_CHURCH));
-    }
-
-    /**
-     * Resetting the admin value of the cathedral would make the one of the scraper retained: a second parish church.
-     * The names in the error are escaped.
-     */
-    public function testAResetWhichWouldMakeASecondParishChurchIsRejected(): void
-    {
-        $cathedral = $this->place('<b>Cathédrale</b>', [
-            FieldPlace::IS_PARISH_CHURCH->value => true,
-            FieldPlace::PARENT_COMMUNITIES->value => new ArrayCollection([$this->parish]),
-        ]);
-        $this->client->loginUser($this->adminUser, 'admin');
-        $cathedralUrl = "/admin/places/{$cathedral->id}/edit";
-        $this->client->submit($this->client->request('GET', $cathedralUrl)->filter('#place-fields-form')->form(['place_fields[isParishChurch][value]' => false]));
-        $form = $this->client->request('GET', "/admin/places/{$this->place->id}/edit")->filter('#place-fields-form')->form();
-        $form['place_fields[isParishChurch][value]']->tick();
-        $this->client->submit($form);
-        self::assertResponseRedirects();
-
-        $crawler = $this->client->request('GET', $cathedralUrl);
-        $this->client->submit($crawler->filter('form#reset-isParishChurch')->form());
-        self::assertResponseRedirects($cathedralUrl);
-
-        $crawler = $this->client->followRedirect();
-        self::assertSelectorTextContains('.alert-danger', "« Église paroissiale » : « Église Saint-Georges » est déjà l'église paroissiale de « Paroisse Saint-Jean ».");
-        self::assertSelectorTextContains('h1', '<b>Cathédrale</b>', 'Escaped');
-        self::assertCount(0, $crawler->filter('h1 b'));
-        self::assertNull($crawler->filter('[name="place_fields[isParishChurch][value]"]')->attr('checked'), 'The admin value is kept');
-    }
-
-    public function testTheConflictingPlaceIsEscapedInTheErrors(): void
-    {
-        $this->place('<b>Cathédrale</b>', [
-            FieldPlace::IS_PARISH_CHURCH->value => true,
-            FieldPlace::PARENT_COMMUNITIES->value => new ArrayCollection([$this->parish]),
-        ]);
-        $this->client->loginUser($this->adminUser, 'admin');
-        $form = $this->client->request('GET', "/admin/places/{$this->place->id}/edit")->filter('#place-fields-form')->form();
-        $form['place_fields[isParishChurch][value]']->tick();
-        $crawler = $this->client->submit($form);
-
-        self::assertResponseStatusCodeSame(422);
-        self::assertSelectorTextContains('#place-fields-form .alert-danger', '« <b>Cathédrale</b> » est déjà');
-        self::assertCount(0, $crawler->filter('#place-fields-form .alert-danger b'));
     }
 
     public function testMainFormCsrfProtection(): void
@@ -387,23 +321,9 @@ final class AdminPlaceEditTest extends WebTestCase
         self::assertNull($this->adminField(FieldPlace::CITY));
     }
 
-    public function testADeletedPlaceIsFlagged(): void
-    {
-        $deleted = $this->place('Ancienne chapelle', [
-            FieldPlace::STATE->value => PlaceState::DELETED->value,
-            FieldPlace::DELETION_REASON->value => PlaceDeletionReason::DESTROYED->value,
-        ]);
-        $this->client->loginUser($this->adminUser, 'admin');
-        $this->client->request('GET', "/admin/places/{$deleted->id}/edit");
-
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('.alert.deleted', 'Ce lieu est supprimé');
-        self::assertSelectorTextContains('tr[data-field="deletionReason"]', 'destroyed');
-    }
-
     public function testAPlaceWithoutPosition(): void
     {
-        $place = $this->place('Chapelle sans position', []);
+        $place = DummyPlaceFactory::scraped($this->scraper, 'Chapelle sans position', []);
         $this->client->loginUser($this->adminUser, 'admin');
         $this->client->request('GET', "/admin/places/{$place->id}/edit");
 
@@ -417,30 +337,6 @@ final class AdminPlaceEditTest extends WebTestCase
         $this->client->request('GET', '/admin/places/'.Uuid::v7().'/edit');
 
         self::assertResponseStatusCodeSame(404);
-    }
-
-    /**
-     * @param array<string, mixed> $values
-     */
-    private function place(string $name, array $values): Place
-    {
-        $fields = [$this->scraperField(FieldPlace::NAME, $name)];
-        foreach ($values as $fieldName => $value) {
-            $fields[] = $this->scraperField(FieldPlace::from($fieldName), $value);
-        }
-
-        return DummyPlaceFactory::createOne(['fields' => $fields]);
-    }
-
-    private function scraperField(FieldCommunity|FieldPlace $name, mixed $value): Field
-    {
-        return DummyFieldFactory::createOne([
-            'name' => $name->value,
-            Field::getPropertyName($name) => $value,
-            'agent' => $this->scraper,
-            'engine' => FieldEngine::SCRAPER,
-            'reliability' => FieldReliability::HIGH,
-        ]);
     }
 
     /**

@@ -21,9 +21,9 @@ services:
       $elasticsearchHost: "%env(ELASTICSEARCH_IRI)%"
 
   # A few communes, instead of downloading them all
-  App\Admin\Domain\Service\CommuneDirectoryInterface:
-    class: App\Admin\Infrastructure\File\GeoApiCommuneDirectory
+  App\Admin\Domain\Service\CommuneLoaderInterface:
+    class: App\Admin\Infrastructure\File\FileCommuneLoader
     arguments:
-      $path: "%kernel.project_dir%/tests/Admin/Fixtures/communes.json"
+      $path: "%kernel.project_dir%/tests/Admin/Fixtures/communes.php"
     # Replaced by failing stubs in some tests
     public: true

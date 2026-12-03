@@ -81,7 +81,7 @@ final readonly class FieldOverview
     /**
      * Whether the field points to communities or places.
      */
-    public static function isRelation(FieldCommunity|FieldPlace $name): bool
+    private static function isRelation(FieldCommunity|FieldPlace $name): bool
     {
         return in_array($name->getType(), ['Community', 'Community[]', 'Place', 'Place[]'], true);
     }

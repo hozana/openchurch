@@ -6,7 +6,7 @@
 {% block content_title 'Lieux de culte' %}
 
 {% block page_actions %}
-    <twig:ea:Button htmlElement="a" href="{{ path('admin_place_new', listState) }}" color="primary" icon="fa fa-plus" class="action-new">Nouveau lieu</twig:ea:Button>
+    <twig:ea:Button htmlElement="a" href="{{ path('admin_place_new', listState) }}" color="primary" icon="fa fa-plus" class="action-new">Créer un lieu</twig:ea:Button>
 {% endblock %}
 
 {% block main %}
@@ -39,11 +39,11 @@
         </div>
     </form>
 
-    {% if result is null %}
+    {% if commune is null %}
         <p class="text-muted no-search">Choisissez une ville : ses paroisses s'affichent dans l'ordre où l'API les propose, avec leurs lieux de culte dans le rayon.</p>
-    {% else %}
+    {% elseif result is not null %}
         {% if result.truncated %}
-            <div class="alert alert-warning truncated">Trop de lieux dans ce rayon : les plus éloignés ne sont pas affichés. Réduisez le rayon.</div>
+            <twig:ea:Alert variant="warning" class="truncated">Trop de lieux dans ce rayon : les plus éloignés ne sont pas affichés. Réduisez le rayon.</twig:ea:Alert>
         {% endif %}
 
         <table class="table datagrid places-by-parish {{ result.parishes is empty and result.withoutParish is null ? 'datagrid-empty' }}">

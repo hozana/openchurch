@@ -48,6 +48,14 @@ final class DoctrinePlaceRepository extends DoctrineRepository implements PlaceR
             });
     }
 
+    public function ids(): array
+    {
+        /** @var list<string> $ids */
+        $ids = $this->query()->select('place.id')->getQuery()->getSingleColumnResult();
+
+        return array_map(Uuid::fromBinary(...), $ids);
+    }
+
     public function add(Place $place): void
     {
         $this->em->persist($place);
@@ -65,13 +73,6 @@ final class DoctrinePlaceRepository extends DoctrineRepository implements PlaceR
         return $this->join('fields', 'communitiesVal', 'parentCommunities')
             ->addSelect('parentCommunities')
         ;
-    }
-
-    public function sortById(): static
-    {
-        return $this->sort(static function (QueryBuilder $qb): void {
-            $qb->addOrderBy('place.id');
-        });
     }
 
     public function withActive(): static
@@ -145,31 +146,6 @@ final class DoctrinePlaceRepository extends DoctrineRepository implements PlaceR
                         )
                     ")
                     ->setParameter('valueParentCommunity', $parentId->toBinary())
-                ;
-            });
-    }
-
-    /**
-     * @param array<Uuid> $parentIds
-     */
-    public function withParentCommunityIds(array $parentIds): static
-    {
-        if ([] === $parentIds) {
-            return $this;
-        }
-
-        return
-            $this->filter(static function (QueryBuilder $qb) use ($parentIds): void {
-                $qb->andWhere("
-                        EXISTS (
-                            SELECT 1 FROM App\\Field\\Domain\\Model\\Field f_community_parent_ids
-                            JOIN f_community_parent_ids.communitiesVal parent_communities
-                            WHERE f_community_parent_ids.place = place AND
-                            f_community_parent_ids.name = 'parentCommunities' AND
-                            parent_communities.id IN (:valueParentCommunities)
-                        )
-                    ")
-                    ->setParameter('valueParentCommunities', array_map(static fn (Uuid $id) => $id->toBinary(), $parentIds))
                 ;
             });
     }

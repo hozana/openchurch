@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Admin\Domain\Model;
 
-/**
- * A French commune, or a municipal arrondissement of Paris, Lyon or Marseille.
- */
 final readonly class Commune
 {
     private const int LABEL_ZIPCODES = 3;
@@ -21,7 +18,6 @@ final readonly class Commune
         public array $zipcodes,
         public float $latitude,
         public float $longitude,
-        public int $population,
     ) {
     }
 

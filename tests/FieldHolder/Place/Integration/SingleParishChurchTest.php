@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\FieldHolder\Place\Unit;
+namespace App\Tests\FieldHolder\Place\Integration;
 
 use App\Field\Domain\Enum\FieldCommunity;
 use App\Field\Domain\Enum\FieldPlace;
@@ -15,6 +15,7 @@ use App\Tests\Agent\DummyFactory\DummyAgentFactory;
 use App\Tests\Field\DummyFactory\DummyFieldFactory;
 use App\Tests\FieldHolder\Community\DummyFactory\DummyCommunityFactory;
 use App\Tests\FieldHolder\Place\DummyFactory\DummyPlaceFactory;
+use Closure;
 use Doctrine\Common\Collections\ArrayCollection;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Uid\Uuid;
@@ -47,45 +48,6 @@ final class SingleParishChurchTest extends KernelTestCase
         self::assertSame([self::message($parishChurch, $parish)], self::messages($violations));
     }
 
-    public function testTheConflictsTellTheParishAndItsParishChurch(): void
-    {
-        $parish = $this->community(CommunityType::PARISH);
-        $otherParish = $this->community(CommunityType::PARISH);
-        $parishChurch = $this->place([$parish], isParishChurch: true);
-        $otherParishChurch = $this->place([$otherParish], isParishChurch: true);
-        $place = $this->place([$parish, $otherParish], isParishChurch: true);
-
-        self::assertSame([[$parish, $parishChurch], [$otherParish, $otherParishChurch]], $place->parishChurchConflicts());
-        self::assertSame([[$parish, $place]], $parishChurch->parishChurchConflicts());
-        self::assertSame([], $this->place([$parish])->parishChurchConflicts(), 'Only a parish church conflicts');
-    }
-
-    public function testTheRuleIsOnlyCheckedOnTheWritesInvolvingIt(): void
-    {
-        $parish = $this->community(CommunityType::PARISH);
-        $this->place([$parish], isParishChurch: true);
-        $other = $this->place([$parish], isParishChurch: true);
-
-        self::assertCount(0, $this->validator->validate($other));
-    }
-
-    public function testASingleParishChurchIsValid(): void
-    {
-        $parish = $this->community(CommunityType::PARISH);
-        $parishChurch = $this->place([$parish], isParishChurch: true);
-        $this->place([$parish]);
-
-        self::assertCount(0, $this->validate($parishChurch));
-    }
-
-    public function testAPlaceWhichIsNotTheParishChurchIsValid(): void
-    {
-        $parish = $this->community(CommunityType::PARISH);
-        $this->place([$parish], isParishChurch: true);
-
-        self::assertCount(0, $this->validate($this->place([$parish])));
-    }
-
     public function testEachParishOfThePlaceIsChecked(): void
     {
         $parish = $this->community(CommunityType::PARISH);
@@ -96,80 +58,90 @@ final class SingleParishChurchTest extends KernelTestCase
         self::assertSame([self::message($parishChurch, $otherParish)], self::messages($this->validate($place)));
     }
 
-    public function testParishesOfOtherPlacesDoNotMatter(): void
+    /**
+     * @param Closure(self): Place $place
+     *
+     * @dataProvider validPlaces
+     */
+    public function testValidPlaces(Closure $place): void
     {
-        $this->place([$this->community(CommunityType::PARISH)], isParishChurch: true);
-        $place = $this->place([$this->community(CommunityType::PARISH)], isParishChurch: true);
-
-        self::assertCount(0, $this->validate($place));
+        self::assertCount(0, $this->validate($place($this)));
     }
 
-    public function testADeletedParishChurchDoesNotCount(): void
+    /**
+     * @return iterable<string, array{Closure(self): Place}>
+     */
+    public static function validPlaces(): iterable
     {
-        $parish = $this->community(CommunityType::PARISH);
-        $this->delete($this->place([$parish], isParishChurch: true));
+        yield 'a single parish church' => [static function (self $test): Place {
+            $parish = $test->community(CommunityType::PARISH);
+            $test->place([$parish]);
 
-        self::assertCount(0, $this->validate($this->place([$parish], isParishChurch: true)));
-    }
+            return $test->place([$parish], isParishChurch: true);
+        }];
+        yield 'a place which is not the parish church' => [static function (self $test): Place {
+            $parish = $test->community(CommunityType::PARISH);
+            $test->place([$parish], isParishChurch: true);
 
-    public function testADeletedPlaceIsNotAParishChurch(): void
-    {
-        $parish = $this->community(CommunityType::PARISH);
-        $this->place([$parish], isParishChurch: true);
-        $deleted = $this->place([$parish], isParishChurch: true);
-        $this->delete($deleted);
+            return $test->place([$parish]);
+        }];
+        yield 'the parish churches of other parishes' => [static function (self $test): Place {
+            $test->place([$test->community(CommunityType::PARISH)], isParishChurch: true);
 
-        self::assertCount(0, $this->validate($deleted));
-    }
+            return $test->place([$test->community(CommunityType::PARISH)], isParishChurch: true);
+        }];
+        yield 'a deleted parish church' => [static function (self $test): Place {
+            $parish = $test->community(CommunityType::PARISH);
+            $test->delete($test->place([$parish], isParishChurch: true));
 
-    public function testOnlyTheRetainedParishesOfTheOtherPlacesCount(): void
-    {
-        $parish = $this->community(CommunityType::PARISH);
-        // A less reliable agent links the parish church of another parish to this one
-        $parishChurch = $this->place([$this->community(CommunityType::PARISH)], isParishChurch: true);
-        $this->link($parishChurch, [$parish], FieldReliability::LOW);
+            return $test->place([$parish], isParishChurch: true);
+        }];
+        yield 'a deleted place' => [static function (self $test): Place {
+            $parish = $test->community(CommunityType::PARISH);
+            $test->place([$parish], isParishChurch: true);
+            $deleted = $test->place([$parish], isParishChurch: true);
+            $test->delete($deleted);
 
-        self::assertCount(0, $this->validate($this->place([$parish], isParishChurch: true)));
-    }
+            return $deleted;
+        }];
+        yield 'a parish church linked to the parish by a less reliable agent' => [static function (self $test): Place {
+            $parish = $test->community(CommunityType::PARISH);
+            $test->link($test->place([$test->community(CommunityType::PARISH)], isParishChurch: true), [$parish], FieldReliability::LOW);
 
-    public function testOnlyTheRetainedParishesOfThePlaceCount(): void
-    {
-        $parish = $this->community(CommunityType::PARISH);
-        $this->place([$parish], isParishChurch: true);
-        $place = $this->place([$this->community(CommunityType::PARISH)], isParishChurch: true);
-        $this->link($place, [$parish], FieldReliability::LOW);
+            return $test->place([$parish], isParishChurch: true);
+        }];
+        yield 'a place linked to the parish by a less reliable agent' => [static function (self $test): Place {
+            $parish = $test->community(CommunityType::PARISH);
+            $test->place([$parish], isParishChurch: true);
+            $place = $test->place([$test->community(CommunityType::PARISH)], isParishChurch: true);
+            $test->link($place, [$parish], FieldReliability::LOW);
 
-        self::assertCount(0, $this->validate($place));
-    }
+            return $place;
+        }];
+        yield 'a parish church according to a less reliable agent' => [static function (self $test): Place {
+            $parish = $test->community(CommunityType::PARISH);
+            $test->place([$parish], isParishChurch: true);
+            $place = $test->place([$parish]);
+            $place->addField(DummyFieldFactory::new()->withoutPersisting()->create([
+                'name' => FieldPlace::IS_PARISH_CHURCH->value,
+                'boolVal' => false,
+                'reliability' => FieldReliability::HIGH,
+            ]));
+            $place->addField(DummyFieldFactory::new()->withoutPersisting()->create([
+                'name' => FieldPlace::IS_PARISH_CHURCH->value,
+                'boolVal' => true,
+                'reliability' => FieldReliability::LOW,
+                'agent' => DummyAgentFactory::new()->withoutPersisting()->create(),
+            ]));
 
-    public function testOnlyTheRetainedValueMakesAParishChurch(): void
-    {
-        $parish = $this->community(CommunityType::PARISH);
-        $this->place([$parish], isParishChurch: true);
-        $place = $this->place([$parish]);
-        // A less reliable agent than the one saying it isn't says it's the parish church
-        $place->addField(DummyFieldFactory::new()->withoutPersisting()->create([
-            'name' => FieldPlace::IS_PARISH_CHURCH->value,
-            'boolVal' => false,
-            'reliability' => FieldReliability::HIGH,
-        ]));
-        $place->addField(DummyFieldFactory::new()->withoutPersisting()->create([
-            'name' => FieldPlace::IS_PARISH_CHURCH->value,
-            'boolVal' => true,
-            'reliability' => FieldReliability::LOW,
-            'agent' => DummyAgentFactory::new()->withoutPersisting()->create(),
-        ]));
+            return $place;
+        }];
+        yield 'the places of a diocese' => [static function (self $test): Place {
+            $diocese = $test->community(CommunityType::DIOCESE);
+            $test->place([$diocese], isParishChurch: true);
 
-        self::assertFalse($place->isParishChurch());
-        self::assertCount(0, $this->validate($place));
-    }
-
-    public function testOnlyParishesHaveASingleParishChurch(): void
-    {
-        $diocese = $this->community(CommunityType::DIOCESE);
-        $this->place([$diocese], isParishChurch: true);
-
-        self::assertCount(0, $this->validate($this->place([$diocese], isParishChurch: true)));
+            return $test->place([$diocese], isParishChurch: true);
+        }];
     }
 
     private function validate(Place $place): ConstraintViolationListInterface

@@ -10,8 +10,7 @@ enum SearchIndex: string
 
     case DIOCESE = 'diocese';
 
-    /** Located places, one document per parish they belong to: a search can then keep the nearest place of each parish */
-    case PLACE = 'places';
+    case PLACE = 'place';
 
     public function getName(): string
     {

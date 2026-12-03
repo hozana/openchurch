@@ -20,6 +20,11 @@ interface PlaceRepositoryInterface extends RepositoryInterface
      */
     public function ofIds(array $ids): static;
 
+    /**
+     * @return list<Uuid>
+     */
+    public function ids(): array;
+
     public function add(Place $place): void;
 
     public function addSelectField(): static;
@@ -27,12 +32,6 @@ interface PlaceRepositoryInterface extends RepositoryInterface
     /** Also loads the communities the fields point to: requires addSelectField() */
     public function addSelectParentCommunities(): static;
 
-    public function sortById(): static;
-
-    /**
-     * Leaves out the places some agent deletes, as the communities of the API are: whatever agent, unlike
-     * Place::isDeleted(), which reads the retained value.
-     */
     public function withActive(): static;
 
     // The filters below are optional: a null value leaves the query unchanged.
@@ -45,13 +44,4 @@ interface PlaceRepositoryInterface extends RepositoryInterface
     public function withWikidataIds(?array $wikidataIds): static;
 
     public function withParentCommunityId(?Uuid $parentId): static;
-
-    /**
-     * The places some agent attaches to one of the communities.
-     *
-     * Beware: as with the filters above, an empty list leaves the query unchanged, it selects every place.
-     *
-     * @param array<Uuid> $parentIds
-     */
-    public function withParentCommunityIds(array $parentIds): static;
 }

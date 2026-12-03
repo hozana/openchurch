@@ -6,9 +6,6 @@ namespace App\Admin\Domain\Exception;
 
 use RuntimeException;
 
-/**
- * The list of the communes could neither be read nor downloaded.
- */
 final class CommunesUnavailableException extends RuntimeException
 {
 }

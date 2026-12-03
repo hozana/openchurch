@@ -19,14 +19,6 @@
     {% if isDeleted %}
         <twig:ea:Alert variant="warning" class="deleted" title="Ce lieu est supprimé : ni l'API ni la recherche de paroisses proches ne le proposent.">
             {% if deletionReason %}Motif : <span class="deletion-reason">{{ deletionReason }}</span>{% if deletionExplanation %} ({{ deletionExplanation }}){% endif %}.{% endif %}
-            {% if canRestore %}
-                <form method="post" action="{{ path('admin_place_restore', {id: place.id}|merge(listState)) }}" class="d-inline restore">
-                    <input type="hidden" name="_token" value="{{ csrf_token(restoreCsrfTokenId) }}">
-                    <twig:ea:Button size="sm" icon="fa fa-rotate-left" class="action-restore">Restaurer</twig:ea:Button>
-                </form>
-            {% else %}
-                Sa suppression retenue n'est pas celle de l'agent des admins : l'admin ne peut pas le restaurer.
-            {% endif %}
         </twig:ea:Alert>
     {% endif %}
 
@@ -66,7 +58,7 @@
             <h2 class="h5">Supprimer ce lieu</h2>
             <p class="text-muted">
                 Le lieu disparaît de l'API et de la recherche de paroisses proches ; ses valeurs sont conservées et la
-                synchro ne le fait pas revenir. Il peut être restauré depuis cette page.
+                synchro ne le fait pas revenir.
             </p>
             {{ form_start(deletionForm, {attr: {id: 'place-deletion-form', novalidate: 'novalidate'}}) }}
                 {{ form_widget(deletionForm) }}

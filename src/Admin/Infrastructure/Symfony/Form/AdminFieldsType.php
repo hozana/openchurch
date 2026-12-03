@@ -9,6 +9,7 @@ use App\Field\Domain\Enum\FieldCommunity;
 use App\Field\Domain\Enum\FieldPlace;
 use App\Field\Domain\Model\Field;
 use BackedEnum;
+use LogicException;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
@@ -24,15 +25,11 @@ use Symfony\Component\Validator\Constraints\NotBlank;
 
 /**
  * The values an admin gives to the fields of a parish or of a place: a row per editable field, holding the value and
- * its explanation. The form data is indexed by field name: ['value' => …, 'explanation' => …].
+ * its explanation. The subclasses get the names of the fields, as given by editableFields().
  */
 abstract class AdminFieldsType extends AbstractType
 {
-    /**
-     * Each field is a row holding two inner rows (the value and its explanation). EasyAdmin spaces rows with a large
-     * bottom padding: tighten the inner ones, which would otherwise stack three of them per field. The explanation,
-     * last of the row, has none.
-     */
+    /** Tightens the inner rows (value, explanation) of a field, which EasyAdmin would space like rows */
     protected const array INNER_ROW_ATTR = ['class' => 'pb-2'];
 
     private const array LAST_INNER_ROW_ATTR = ['class' => 'pb-0'];
@@ -47,28 +44,22 @@ abstract class AdminFieldsType extends AbstractType
      */
     abstract protected function editableFields(): array;
 
-    abstract protected function label(FieldCommunity|FieldPlace $name): string;
+    abstract protected function label(string $name): string;
 
     /**
-     * Adds the input of the value to the row of a field, unless it is a relation (see relation()).
-     *
-     * @param array<string, mixed> $options
+     * Adds the input of the value to the row of a field which isn't a relation.
      */
-    abstract protected function addValue(FormBuilderInterface $field, FieldCommunity|FieldPlace $name, bool $required, array $options): void;
+    abstract protected function addValue(FormBuilderInterface $field, string $name, bool $required): void;
 
     /**
-     * The communities a relation field can point to: whether it holds several of them, the autocomplete endpoint
-     * which suggests them, and the help of the field. Null if the field is not a relation.
+     * The communities a relation field points to, through an autocomplete. Null if the field is not a relation.
      *
      * @param array<string, mixed> $options
      *
      * @return array{multiple: bool, url: string, help: ?string, withParent: bool}|null
      */
-    abstract protected function relation(FieldCommunity|FieldPlace $name, array $options): ?array;
+    abstract protected function relation(string $name, array $options): ?array;
 
-    /**
-     * The error of a name missing when it is required, as at the creation.
-     */
     abstract protected function requiredNameMessage(): string;
 
     public function buildForm(FormBuilderInterface $builder, array $options): void
@@ -76,12 +67,12 @@ abstract class AdminFieldsType extends AbstractType
         foreach ($this->editableFields() as $name) {
             $required = $options['require_name'] && in_array($name, [FieldCommunity::NAME, FieldPlace::NAME], true);
             $field = $builder->create($name->value, FormType::class, [
-                'label' => $this->label($name),
+                'label' => $this->label($name->value),
                 // The row has no input of its own: this only drives the required marker of its label
                 'required' => $required,
             ]);
 
-            $relation = $this->relation($name, $options);
+            $relation = $this->relation($name->value, $options);
             if (null !== $relation) {
                 // The selectable communities come from the autocomplete: only the selected ones are known, on
                 // display as well as on submit
@@ -89,7 +80,7 @@ abstract class AdminFieldsType extends AbstractType
                 $field->addEventListener(FormEvents::PRE_SET_DATA, $addChoice);
                 $field->addEventListener(FormEvents::PRE_SUBMIT, $addChoice);
             } else {
-                $this->addValue($field, $name, $required, $options);
+                $this->addValue($field, $name->value, $required);
             }
 
             $field->add('explanation', TextType::class, [
@@ -149,6 +140,16 @@ abstract class AdminFieldsType extends AbstractType
             'choices' => $choices,
             'placeholder' => '—',
         ]);
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    protected static function url(array $options, string $option): string
+    {
+        $url = $options[$option] ?? null;
+
+        return is_string($url) ? $url : throw new LogicException(sprintf('The %s option is missing.', $option));
     }
 
     /**

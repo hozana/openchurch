@@ -14,7 +14,7 @@ use App\Admin\Application\PlaceFieldsOverview;
 use App\Admin\Application\PlaceLabeler;
 use App\Admin\Domain\Exception\CommunesUnavailableException;
 use App\Admin\Domain\Model\Commune;
-use App\Admin\Domain\Service\CommuneDirectoryInterface;
+use App\Admin\Domain\Service\CommuneLoaderInterface;
 use App\Admin\Infrastructure\Symfony\Form\PlaceDeletionType;
 use App\Admin\Infrastructure\Symfony\Form\PlaceFieldsType;
 use App\Field\Domain\Enum\FieldPlace;
@@ -44,12 +44,10 @@ final class PlaceController extends AbstractController
 
     private const string RESET_CSRF_TOKEN_ID = 'admin-reset-place-field';
 
-    private const string RESTORE_CSRF_TOKEN_ID = 'admin-restore-place';
-
     private const int AUTOCOMPLETE_SIZE = 20;
 
     public function __construct(
-        private readonly CommuneDirectoryInterface $communeDirectory,
+        private readonly CommuneLoaderInterface $communeLoader,
         private readonly NearbyPlacesSearch $nearbyPlacesSearch,
         private readonly PlaceRepositoryInterface $placeRepo,
         private readonly PlaceFieldsOverview $fieldsOverview,
@@ -73,7 +71,7 @@ final class PlaceController extends AbstractController
         $result = null;
         if ('' !== $commune) {
             try {
-                $selectedCommune = $this->communeDirectory->ofCode($commune);
+                $selectedCommune = $this->communeLoader->ofCode($commune);
                 if ($selectedCommune instanceof Commune) {
                     $result = $this->nearbyPlacesSearch->search($selectedCommune, $radius, $page ?? 1);
                 } else {
@@ -125,7 +123,7 @@ final class PlaceController extends AbstractController
     {
         $place = $this->findPlace($id);
         $fields = $this->fieldsOverview->build($place, $this->adminUser()->agent);
-        $form = $this->createFieldsForm(self::placeFormData($place, $fields));
+        $form = $this->createFieldsForm(self::formData($fields));
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
@@ -156,13 +154,14 @@ final class PlaceController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
+            /** @var PlaceDeletionReason $reason the form requires one */
             $reason = $form->get('reason')->getData();
             $explanation = $form->get('explanation')->getData();
             try {
                 $this->fieldsEditor->delete(
                     $place,
                     $this->adminUser(),
-                    $reason instanceof PlaceDeletionReason ? $reason : throw new LogicException('The form requires a reason.'),
+                    $reason,
                     is_string($explanation) && '' !== $explanation ? $explanation : null,
                 );
                 $this->flash('success', 'Le lieu a été supprimé.');
@@ -175,28 +174,6 @@ final class PlaceController extends AbstractController
         }
 
         return $this->renderEdit($request, $place, deletionForm: $form);
-    }
-
-    #[AdminRoute('/{id}/restore', name: 'restore', options: ['methods' => ['POST'], 'requirements' => ['id' => Requirement::UUID]])]
-    public function restore(Request $request, string $id): Response
-    {
-        if (!$this->isCsrfTokenValid(self::RESTORE_CSRF_TOKEN_ID, $request->request->getString('_token'))) {
-            throw $this->createAccessDeniedException('Invalid CSRF token.');
-        }
-
-        $place = $this->findPlace($id);
-        try {
-            $this->fieldsEditor->restore($place, $this->adminUser());
-            if ($place->isDeleted()) {
-                $this->flash('warning', 'La suppression admin est retirée, mais un autre agent donne toujours ce lieu comme supprimé.');
-            } else {
-                $this->flash('success', 'Le lieu a été restauré.');
-            }
-        } catch (FieldsRejectedException $e) {
-            $this->flash('danger', implode(' ', $e->errors));
-        }
-
-        return $this->redirectToRoute('admin_place_edit', ['id' => $id] + self::listState($request));
     }
 
     /**
@@ -242,7 +219,7 @@ final class PlaceController extends AbstractController
     public function searchCommunes(#[MapQueryParameter] string $query = ''): JsonResponse
     {
         try {
-            $communes = $this->communeDirectory->search($query, self::AUTOCOMPLETE_SIZE);
+            $communes = $this->communeLoader->search($query, self::AUTOCOMPLETE_SIZE);
         } catch (CommunesUnavailableException) {
             return new JsonResponse(['results' => [], 'next_page' => null], Response::HTTP_SERVICE_UNAVAILABLE);
         }
@@ -265,8 +242,7 @@ final class PlaceController extends AbstractController
     {
         $agent = $this->adminUser()->agent;
         $fields ??= $this->fieldsOverview->build($place, $agent);
-        $fieldsForm ??= $this->createFieldsForm(self::placeFormData($place, $fields));
-        // A deleted place can only be restored
+        $fieldsForm ??= $this->createFieldsForm(self::formData($fields));
         $deletionForm ??= $place->isDeleted() ? null : $this->createDeletionForm($place, $request);
         $deletionReason = $place->getMostTrustableFieldByName(FieldPlace::DELETION_REASON);
         $reasonValue = $deletionReason?->getValue();
@@ -284,13 +260,11 @@ final class PlaceController extends AbstractController
             'isDeleted' => $place->isDeleted(),
             'deletionReason' => is_string($reasonValue) ? AdminPlaceFields::choiceLabels(FieldPlace::DELETION_REASON)[$reasonValue] ?? $reasonValue : null,
             'deletionExplanation' => $deletionReason?->explanation,
-            'canRestore' => $place->isDeletedBy($agent),
             'fields' => $fields,
             'form' => $fieldsForm->createView(),
             'deletionForm' => $deletionForm?->createView(),
             'listState' => self::listState($request),
             'resetCsrfTokenId' => self::RESET_CSRF_TOKEN_ID,
-            'restoreCsrfTokenId' => self::RESTORE_CSRF_TOKEN_ID,
         ], $response);
     }
 
@@ -310,23 +284,6 @@ final class PlaceController extends AbstractController
             'parish_autocomplete_url' => $this->generateUrl('admin_parish_search_communities', ['type' => 'parish']),
             'require_name' => $requireName,
         ]);
-    }
-
-    /**
-     * The values of the logged-in admin, but for the parish church checkbox, which shows the retained value when the
-     * admin agent has none: a checkbox can't tell « no value » from « no ».
-     *
-     * @param list<FieldOverview> $fields
-     *
-     * @return array<string, array{value: string|int|float|bool|list<string>|null, explanation: ?string}>
-     */
-    private static function placeFormData(Place $place, array $fields): array
-    {
-        $data = self::formData($fields);
-        $parishChurch = $data[FieldPlace::IS_PARISH_CHURCH->value] ?? ['value' => null, 'explanation' => null];
-        $data[FieldPlace::IS_PARISH_CHURCH->value] = ['value' => $parishChurch['value'] ?? $place->isParishChurch(), 'explanation' => $parishChurch['explanation']];
-
-        return $data;
     }
 
     private function findPlace(string $id): Place

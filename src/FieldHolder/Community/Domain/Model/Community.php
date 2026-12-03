@@ -126,17 +126,11 @@ class Community extends FieldHolder implements Stringable
         return $replacerIds;
     }
 
-    /**
-     * Whether the retained type is parish.
-     */
     public function isParish(): bool
     {
         return CommunityType::PARISH->value === $this->getMostTrustableFieldByName(FieldCommunity::TYPE)?->getValue();
     }
 
-    /**
-     * Whether the retained state is deleted.
-     */
     public function isDeleted(): bool
     {
         return CommunityState::DELETED->value === $this->getMostTrustableFieldByName(FieldCommunity::STATE)?->getValue();

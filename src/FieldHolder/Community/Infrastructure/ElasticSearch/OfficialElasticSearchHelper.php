@@ -225,30 +225,14 @@ class OfficialElasticSearchHelper implements SearchHelperInterface
     /**
      * @return array<string, mixed>
      */
-    private function getMapping(SearchIndex $index): array
-    {
-        return match ($index) {
-            SearchIndex::PARISH => $this->getParishMapping(),
-            SearchIndex::DIOCESE => $this->getDioceseMapping(),
-            SearchIndex::PLACE => $this->getPlaceMapping(),
-        };
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
     private function getPlaceMapping(): array
     {
         return [
             'dynamic' => 'strict',
             'properties' => [
                 'placeId' => ['type' => 'keyword'],
-                // Single valued, so that a search can collapse the places by parish
-                'parishId' => ['type' => 'keyword'],
+                'parishIds' => ['type' => 'keyword'],
                 'location' => ['type' => 'geo_point'],
-                'name' => ['type' => 'text'],
-                'type' => ['type' => 'keyword'],
-                'state' => ['type' => 'keyword'],
             ],
         ];
     }
@@ -296,51 +280,6 @@ class OfficialElasticSearchHelper implements SearchHelperInterface
         $response = $this->sync($this->elasticsearchClient->bulk(['body' => $operations]))->asArray();
         if (true === ($response['errors'] ?? false)) {
             throw BulkIndexException::fromResponse($response);
-        }
-    }
-
-    public function deleteByQuery(SearchIndex $index, array $query): void
-    {
-        try {
-            // The query only sees the documents of the last refresh: those indexed since must be deleted too
-            $this->refresh($index);
-            $response = $this->sync($this->elasticsearchClient->deleteByQuery([
-                'index' => $index->value,
-                'conflicts' => 'proceed',
-                'body' => ['query' => $query],
-            ]))->asArray();
-        } catch (ClientResponseException $e) {
-            // Nothing to delete: the index doesn't exist
-            if (Response::HTTP_NOT_FOUND !== $e->getCode()) {
-                throw $e;
-            }
-
-            return;
-        }
-
-        // Partial failures are reported in a successful response
-        if (true === ($response['timed_out'] ?? false) || [] !== ($response['failures'] ?? [])) {
-            throw DeleteByQueryException::fromResponse($response);
-        }
-    }
-
-    public function ensureIndex(SearchIndex $index): void
-    {
-        if ($this->existIndex($index)) {
-            return;
-        }
-
-        try {
-            // Created with its mapping at once: a document written meanwhile can't get a dynamic mapping
-            $this->elasticsearchClient->indices()->create([
-                'index' => $index->value,
-                'body' => ['settings' => $this->getSettings(), 'mappings' => $this->getMapping($index)],
-            ]);
-        } catch (ClientResponseException $e) {
-            // Created meanwhile by another write
-            if (Response::HTTP_BAD_REQUEST !== $e->getCode() || !str_contains($e->getMessage(), 'resource_already_exists_exception')) {
-                throw $e;
-            }
         }
     }
 
@@ -490,7 +429,11 @@ class OfficialElasticSearchHelper implements SearchHelperInterface
     {
         $params = [
             'index' => $index->value,
-            'body' => $this->getMapping($index),
+            'body' => match ($index) {
+                SearchIndex::PARISH => $this->getParishMapping(),
+                SearchIndex::DIOCESE => $this->getDioceseMapping(),
+                SearchIndex::PLACE => $this->getPlaceMapping(),
+            },
         ];
 
         return $this->sync($this->elasticsearchClient->indices()->putMapping($params))->asArray();

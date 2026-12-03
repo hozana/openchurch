@@ -10,7 +10,6 @@ use App\Field\Domain\Enum\FieldPlace;
 use App\Field\Domain\Enum\FieldReliability;
 use App\Field\Domain\Model\Field;
 use App\FieldHolder\Community\Domain\Service\SearchHelperInterface;
-use App\FieldHolder\Place\Application\PlaceSearchIndexer;
 use App\FieldHolder\Place\Domain\Enum\PlaceDeletionReason;
 use App\FieldHolder\Place\Domain\Enum\PlaceState;
 use App\FieldHolder\Place\Domain\Model\Place;
@@ -32,8 +31,6 @@ final class DeletedPlaceTest extends AcceptanceTestHelper
 
     private const int WIKIDATA_ID = 2981;
 
-    private SearchHelperInterface $searchHelper;
-
     private Place $deleted;
 
     private Place $active;
@@ -41,18 +38,12 @@ final class DeletedPlaceTest extends AcceptanceTestHelper
     protected function setUp(): void
     {
         parent::setUp();
-        $this->searchHelper = self::getContainer()->get(SearchHelperInterface::class);
-        $this->searchHelper->deleteIndex(SearchIndex::PLACE);
-        $this->searchHelper->ensureIndex(SearchIndex::PLACE);
+        $searchHelper = self::getContainer()->get(SearchHelperInterface::class);
+        $searchHelper->deleteIndex(SearchIndex::PLACE);
+        $searchHelper->createIndex(SearchIndex::PLACE);
+        $searchHelper->putMapping(SearchIndex::PLACE);
 
         $scraper = DummyAgentFactory::createOne(['name' => 'scraper']);
-        $scraperField = static fn (FieldPlace $name, mixed $value): Field => DummyFieldFactory::createOne([
-            'name' => $name->value,
-            Field::getPropertyName($name) => $value,
-            'agent' => $scraper,
-            'engine' => FieldEngine::SCRAPER,
-            'reliability' => FieldReliability::HIGH,
-        ]);
         $adminAgent = DummyAdminUserFactory::createOne()->agent;
         $adminField = static fn (FieldPlace $name, string $value): Field => DummyFieldFactory::createOne([
             'name' => $name->value,
@@ -63,14 +54,14 @@ final class DeletedPlaceTest extends AcceptanceTestHelper
         ]);
 
         $this->deleted = DummyPlaceFactory::createOne(['fields' => [
-            $scraperField(FieldPlace::WIKIDATA_ID, self::WIKIDATA_ID),
-            $scraperField(FieldPlace::NAME, 'Chapelle détruite'),
-            $scraperField(FieldPlace::LATITUDE, 45.76),
-            $scraperField(FieldPlace::LONGITUDE, 4.83),
+            DummyFieldFactory::scraped($scraper, FieldPlace::WIKIDATA_ID, self::WIKIDATA_ID),
+            DummyFieldFactory::scraped($scraper, FieldPlace::NAME, 'Chapelle détruite'),
+            DummyFieldFactory::scraped($scraper, FieldPlace::LATITUDE, 45.76),
+            DummyFieldFactory::scraped($scraper, FieldPlace::LONGITUDE, 4.83),
             $adminField(FieldPlace::STATE, PlaceState::DELETED->value),
             $adminField(FieldPlace::DELETION_REASON, PlaceDeletionReason::DESTROYED->value),
         ]]);
-        $this->active = DummyPlaceFactory::createOne(['fields' => [$scraperField(FieldPlace::NAME, 'Église Saint-Paul')]]);
+        $this->active = DummyPlaceFactory::scraped($scraper, 'Église Saint-Paul');
     }
 
     public function testTheListLeavesDeletedPlacesOut(): void
@@ -100,14 +91,6 @@ final class DeletedPlaceTest extends AcceptanceTestHelper
      */
     public function testTheSynchroDoesNotBringADeletedPlaceBack(): void
     {
-        // A stale document, as a failed indexing could leave: the write of the synchro removes it
-        $documentId = PlaceSearchIndexer::documentId((string) $this->deleted->id?->toString(), null);
-        $this->searchHelper->bulkIndex(SearchIndex::PLACE, [$documentId], [
-            ['placeId' => $this->deleted->id?->toString(), 'parishId' => null, 'location' => ['lat' => 45.76, 'lon' => 4.83]],
-        ]);
-        $this->searchHelper->refresh(SearchIndex::PLACE);
-        self::assertNotNull($this->searchHelper->getDocument(SearchIndex::PLACE, $documentId));
-
         $response = self::assertResponse($this->put('/places/upsert', 'secret', body: [
             'wikidataEntities' => [[
                 self::payload(FieldPlace::WIKIDATA_ID, self::WIKIDATA_ID),
@@ -125,10 +108,6 @@ final class DeletedPlaceTest extends AcceptanceTestHelper
         self::assertSame('Chapelle Saint-Roch', $place->getMostTrustableFieldByName(FieldPlace::NAME)?->getValue());
         self::assertTrue($place->isDeleted());
         self::assertSame(AdminUser::AGENT_NAME, $place->getMostTrustableFieldByName(FieldPlace::STATE)?->agent->name);
-
-        // Reindexed after the write, the place has no document
-        $this->searchHelper->refresh(SearchIndex::PLACE);
-        self::assertNull($this->searchHelper->getDocument(SearchIndex::PLACE, $documentId));
         self::assertSame([$this->active->id?->toString()], array_column(self::assertResponse($this->get('/places'), Response::HTTP_OK), 'id'));
     }
 

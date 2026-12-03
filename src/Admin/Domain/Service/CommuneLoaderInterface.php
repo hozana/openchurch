@@ -7,10 +7,10 @@ namespace App\Admin\Domain\Service;
 use App\Admin\Domain\Exception\CommunesUnavailableException;
 use App\Admin\Domain\Model\Commune;
 
-interface CommuneDirectoryInterface
+interface CommuneLoaderInterface
 {
     /**
-     * The communes whose name or one of whose zip codes starts with the text, the most likely first.
+     * The communes whose name or zip code starts with the text, the most populated first.
      *
      * @return list<Commune>
      *

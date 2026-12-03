@@ -2,7 +2,6 @@
 
 namespace App\FieldHolder\Place\Domain\Model;
 
-use App\Agent\Domain\Model\Agent;
 use App\Field\Domain\Enum\FieldPlace;
 use App\Field\Domain\Model\Field;
 use App\FieldHolder\Community\Domain\Model\Community;
@@ -28,9 +27,6 @@ class Place extends FieldHolder
 
     /** Validation group of the rules that only hold once all the fields of a write are applied */
     public const string WRITE_GROUP = 'place_write';
-
-    /** Code of the violation of a second parish church, which tells it from the others */
-    public const string SECOND_PARISH_CHURCH_ERROR = '0d1b0a6e-6f1c-4d0e-9a59-3c2f6c1e8b47';
 
     /** The bounds of the coordinates, in degrees */
     public const float MAX_LATITUDE = 90.0;
@@ -110,13 +106,7 @@ class Place extends FieldHolder
     }
 
     /**
-     * A parish has a single parish church: designating another one requires to withdraw the current one first.
-     *
-     * The rule holds on the retained values, once all the fields of a write are applied: whatever their order, and
-     * whether the write designates the place, moves it to another parish or brings it back from deletion. A value
-     * that isn't retained (from a less reliable agent, for instance) doesn't make a parish church: it is accepted.
-     * It is only checked when such a write happens (see FieldService), so that an existing conflict doesn't block
-     * unrelated writes. A community becoming a parish isn't checked: its places are left as they are.
+     * A parish has a single parish church, according to the retained values. Checked on writes only (see FieldService).
      */
     #[Assert\Callback(groups: [self::WRITE_GROUP])]
     public function validateSingleParishChurch(ExecutionContextInterface $context, mixed $payload): void
@@ -128,7 +118,6 @@ class Place extends FieldHolder
                 $community->id?->toString(),
             ))
                 ->atPath('fields')
-                ->setCode(self::SECOND_PARISH_CHURCH_ERROR)
                 ->addViolation()
             ;
         }
@@ -139,7 +128,7 @@ class Place extends FieldHolder
      *
      * @return list<array{Community, Place}>
      */
-    public function parishChurchConflicts(): array
+    private function parishChurchConflicts(): array
     {
         if (!$this->isParishChurch() || $this->isDeleted()) {
             return [];
@@ -198,15 +187,13 @@ class Place extends FieldHolder
     }
 
     /**
-     * The retained position.
-     *
-     * @return array{lat: float, lon: float}|null null unless the retained coordinates are valid ones
+     * @return array{lat: float, lon: float}|null the retained position
      */
     public function location(): ?array
     {
         $latitude = $this->getMostTrustableFieldByName(FieldPlace::LATITUDE)?->getValue();
         $longitude = $this->getMostTrustableFieldByName(FieldPlace::LONGITUDE)?->getValue();
-        if (!is_float($latitude) || !is_float($longitude) || abs($latitude) > self::MAX_LATITUDE || abs($longitude) > self::MAX_LONGITUDE) {
+        if (!is_float($latitude) || !is_float($longitude)) {
             return null;
         }
 
@@ -221,14 +208,6 @@ class Place extends FieldHolder
     public function isDeleted(): bool
     {
         return PlaceState::DELETED->value === $this->getMostTrustableFieldByName(FieldPlace::STATE)?->getValue();
-    }
-
-    /**
-     * Whether $agent gives the deleted state, retained or not.
-     */
-    public function isDeletedBy(Agent $agent): bool
-    {
-        return PlaceState::DELETED->value === $this->getFieldByNameAndAgent(FieldPlace::STATE, $agent)?->getValue();
     }
 
     public function addField(Field $field): static

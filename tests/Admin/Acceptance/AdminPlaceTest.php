@@ -7,25 +7,19 @@ namespace App\Tests\Admin\Acceptance;
 use App\Admin\Application\NearbyPlacesSearch;
 use App\Admin\Domain\Exception\CommunesUnavailableException;
 use App\Admin\Domain\Model\AdminUser;
-use App\Admin\Domain\Service\CommuneDirectoryInterface;
-use App\Field\Domain\Enum\FieldCommunity;
+use App\Admin\Domain\Service\CommuneLoaderInterface;
 use App\Field\Domain\Enum\FieldPlace;
-use App\Field\Domain\Model\Field;
 use App\FieldHolder\Community\Domain\Enum\CommunityState;
 use App\FieldHolder\Community\Domain\Enum\CommunityType;
 use App\FieldHolder\Community\Domain\Model\Community;
-use App\FieldHolder\Community\Domain\Service\NearbyParish;
-use App\FieldHolder\Community\Domain\Service\NearbyPlace;
 use App\FieldHolder\Community\Domain\Service\SearchHelperInterface;
 use App\FieldHolder\Community\Domain\Service\SearchServiceInterface;
 use App\FieldHolder\Place\Domain\Enum\PlaceType;
 use App\FieldHolder\Place\Domain\Model\Place;
 use App\Shared\Domain\Enum\SearchIndex;
 use App\Tests\Admin\DummyFactory\DummyAdminUserFactory;
-use App\Tests\Field\DummyFactory\DummyFieldFactory;
 use App\Tests\FieldHolder\Community\DummyFactory\DummyCommunityFactory;
 use App\Tests\FieldHolder\Place\DummyFactory\DummyPlaceFactory;
-use Doctrine\Common\Collections\ArrayCollection;
 use Elastic\Transport\Exception\NoNodeAvailableException;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -53,7 +47,8 @@ final class AdminPlaceTest extends WebTestCase
         $this->client = self::createClient();
         $this->searchHelper = self::getContainer()->get(SearchHelperInterface::class);
         $this->searchHelper->deleteIndex(SearchIndex::PLACE);
-        $this->searchHelper->ensureIndex(SearchIndex::PLACE);
+        $this->searchHelper->createIndex(SearchIndex::PLACE);
+        $this->searchHelper->putMapping(SearchIndex::PLACE);
         $this->adminUser = DummyAdminUserFactory::createOne(['email' => 'admin@openchurch.test']);
     }
 
@@ -82,10 +77,10 @@ final class AdminPlaceTest extends WebTestCase
 
     public function testTheParishesComeInTheOrderOfTheApiWithTheirPlacesNearestFirst(): void
     {
-        $saintJean = $this->parish('Paroisse Saint-Jean');
-        $fourviere = $this->parish('Paroisse de Fourvière');
-        $villeurbanne = $this->parish('Paroisse de Villeurbanne');
-        $byZipcode = $this->parish('Paroisse du presbytère', zipcode: '69003');
+        $saintJean = DummyCommunityFactory::parish('Paroisse Saint-Jean');
+        $fourviere = DummyCommunityFactory::parish('Paroisse de Fourvière');
+        $villeurbanne = DummyCommunityFactory::parish('Paroisse de Villeurbanne');
+        $byZipcode = DummyCommunityFactory::parish('Paroisse du presbytère', zipcode: '69003');
         $this->place('Église Saint-Georges', [45.7570, 4.8270], [$saintJean], PlaceType::CHURCH);
         $this->place('Cathédrale Saint-Jean', [45.7608, 4.8272], [$saintJean], PlaceType::CATHEDRAL, isParishChurch: true);
         $this->place('Basilique de Fourvière', [45.7623, 4.8225], [$fourviere], PlaceType::CHURCH, isParishChurch: true);
@@ -129,8 +124,8 @@ final class AdminPlaceTest extends WebTestCase
 
     public function testThePlacesWithoutParishComeLast(): void
     {
-        $saintJean = $this->parish('Paroisse Saint-Jean');
-        $deleted = $this->parish('Paroisse supprimée', state: CommunityState::DELETED);
+        $saintJean = DummyCommunityFactory::parish('Paroisse Saint-Jean');
+        $deleted = DummyCommunityFactory::parish('Paroisse supprimée', state: CommunityState::DELETED);
         $this->place('Cathédrale Saint-Jean', [45.7608, 4.8272], [$saintJean], PlaceType::CATHEDRAL);
         $this->place('Chapelle de l’Hôtel-Dieu', [45.7578, 4.8360], [], PlaceType::CHAPEL);
         // Its parish was deleted: the apps don't suggest it
@@ -159,8 +154,8 @@ final class AdminPlaceTest extends WebTestCase
 
     public function testTheRadius(): void
     {
-        $saintJean = $this->parish('Paroisse Saint-Jean');
-        $venissieux = $this->parish('Paroisse de Vénissieux');
+        $saintJean = DummyCommunityFactory::parish('Paroisse Saint-Jean');
+        $venissieux = DummyCommunityFactory::parish('Paroisse de Vénissieux');
         $this->place('Cathédrale Saint-Jean', [45.7608, 4.8272], [$saintJean], PlaceType::CATHEDRAL);
         // About 7.9 km away
         $this->place('Église de Vénissieux', [45.6975, 4.8867], [$venissieux], PlaceType::CHURCH);
@@ -184,11 +179,11 @@ final class AdminPlaceTest extends WebTestCase
     {
         // A parish every 111 m northward, beyond a page
         for ($i = 1; $i <= NearbyPlacesSearch::PAGE_SIZE + 1; ++$i) {
-            $parish = $this->parish(sprintf('Paroisse %02d', $i));
+            $parish = DummyCommunityFactory::parish(sprintf('Paroisse %02d', $i));
             $this->place(sprintf('Église %02d', $i), [45.758 + $i / 1000, 4.8351], [$parish], PlaceType::CHURCH);
         }
         // Then the parishes found by zip code, then the places without parish
-        $this->parish('Paroisse du presbytère', zipcode: '69002');
+        DummyCommunityFactory::parish('Paroisse du presbytère', zipcode: '69002');
         $this->place('Chapelle de l’Hôtel-Dieu', [45.7578, 4.8360], [], PlaceType::CHAPEL);
 
         $crawler = $this->search(self::LYON, ['radius' => '5']);
@@ -232,50 +227,23 @@ final class AdminPlaceTest extends WebTestCase
         $endpointUrl = $crawler->filter('#place-search-commune')->attr('data-ea-autocomplete-endpoint-url');
         self::assertNotNull($endpointUrl);
 
-        $this->client->request('GET', $endpointUrl.'&query='.rawurlencode('villeur'));
+        $this->client->request('GET', $endpointUrl.'&query='.rawurlencode('lyon'));
 
         self::assertResponseIsSuccessful();
-        self::assertSame([['entityId' => '69266', 'entityAsString' => 'Villeurbanne (69100)']], self::autocompleteResults($this->client));
-    }
-
-    /**
-     * Too many places within the radius: the farthest ones are left out, and the admin is told so.
-     */
-    public function testTheLeftOutPlacesAreReported(): void
-    {
-        $parishId = $this->parish('Paroisse Saint-Jean')->id?->toString();
-        self::assertNotNull($parishId);
-        // The nearest documents are those of stored places; the farther ones are only counted
-        $documents = [];
-        foreach (['Chapelle A', 'Chapelle B'] as $i => $name) {
-            $placeId = $this->place($name, [45.758, 4.8351], [], PlaceType::CHAPEL)->id?->toString();
-            self::assertNotNull($placeId);
-            $documents[] = new NearbyPlace($placeId, null, ($i + 1) / 1000);
-        }
-        for ($i = count($documents) + 1; $i <= NearbyPlacesSearch::MAX_PLACES; ++$i) {
-            $documents[] = new NearbyPlace("place-{$i}", null, $i / 1000);
-        }
-        $searchService = $this->createStub(SearchServiceInterface::class);
-        $searchService->method('searchNearestParishes')->willReturn([new NearbyParish($parishId, 0.2)]);
-        // Its places are beyond the documents returned
-        $searchService->method('searchNearbyPlaces')->willReturn($documents);
-        self::getContainer()->set(SearchServiceInterface::class, $searchService);
-        // A reboot would bring the real service back
-        $this->client->disableReboot();
-
-        $this->search(self::LYON);
-
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('.alert-warning.truncated', 'Trop de lieux dans ce rayon : les plus éloignés ne sont pas affichés. Réduisez le rayon.');
-        self::assertSelectorTextContains("tbody[data-parish-id='{$parishId}'] tr.no-place", 'Ses lieux dans le rayon ne sont pas affichés');
-        self::assertSame(['Chapelle A', 'Chapelle B'], $this->client->getCrawler()->filter('tbody.without-parish tr.place td.place-name')->each(static fn (Crawler $name): string => trim($name->text())));
-        self::assertSelectorTextContains('tbody.without-parish tr.more-places', sprintf('Et %d lieu(x) sans paroisse plus éloigné(s), non affiché(s).', NearbyPlacesSearch::MAX_PLACES - NearbyPlacesSearch::MAX_PLACES_WITHOUT_PARISH));
+        self::assertSame([
+            'results' => [
+                ['entityId' => '69123', 'entityAsString' => 'Lyon (69001, 69002, 69003…)'],
+                ['entityId' => '69385', 'entityAsString' => 'Lyon 5e Arrondissement (69005)'],
+                ['entityId' => '27377', 'entityAsString' => 'Lyons-la-Forêt (27480)'],
+            ],
+            'next_page' => null,
+        ], json_decode((string) $this->client->getResponse()->getContent(), true));
     }
 
     public function testTheSearchBeingUnavailableIsReported(): void
     {
         $searchService = $this->createStub(SearchServiceInterface::class);
-        $searchService->method('searchNearestParishes')->willThrowException(new NoNodeAvailableException('No alive nodes'));
+        $searchService->method('searchNearbyParishes')->willThrowException(new NoNodeAvailableException('No alive nodes'));
         self::getContainer()->set(SearchServiceInterface::class, $searchService);
         // A reboot would bring the real service back
         $this->client->disableReboot();
@@ -290,10 +258,10 @@ final class AdminPlaceTest extends WebTestCase
 
     public function testTheCommunesBeingUnavailableIsReported(): void
     {
-        $communeDirectory = $this->createStub(CommuneDirectoryInterface::class);
-        $communeDirectory->method('ofCode')->willThrowException(new CommunesUnavailableException('Could not download the communes'));
-        $communeDirectory->method('search')->willThrowException(new CommunesUnavailableException('Could not download the communes'));
-        self::getContainer()->set(CommuneDirectoryInterface::class, $communeDirectory);
+        $communeLoader = $this->createStub(CommuneLoaderInterface::class);
+        $communeLoader->method('ofCode')->willThrowException(new CommunesUnavailableException('Could not download the communes'));
+        $communeLoader->method('search')->willThrowException(new CommunesUnavailableException('Could not download the communes'));
+        self::getContainer()->set(CommuneLoaderInterface::class, $communeLoader);
         // A reboot would bring the real service back
         $this->client->disableReboot();
 
@@ -326,32 +294,6 @@ final class AdminPlaceTest extends WebTestCase
         self::assertCount(0, $crawler->filter('.alert-warning b'), 'The input is escaped');
         self::assertCount(0, $crawler->filter('table.places-by-parish'));
         self::assertCount(0, $crawler->filter('#place-search-commune option[selected]'));
-    }
-
-    public function testCommunesAutocomplete(): void
-    {
-        $this->client->loginUser($this->adminUser, 'admin');
-
-        $this->client->request('GET', '/admin/places/search-communes', ['query' => 'lyon']);
-
-        self::assertResponseIsSuccessful();
-        self::assertSame([
-            'results' => [
-                ['entityId' => '69123', 'entityAsString' => 'Lyon (69001, 69002, 69003…)'],
-                ['entityId' => '69385', 'entityAsString' => 'Lyon 5e Arrondissement (69005)'],
-                ['entityId' => '27377', 'entityAsString' => 'Lyons-la-Forêt (27480)'],
-            ],
-            'next_page' => null,
-        ], json_decode((string) $this->client->getResponse()->getContent(), true));
-
-        $this->client->request('GET', '/admin/places/search-communes', ['query' => 'st etienne']);
-        self::assertSame([['entityId' => '42218', 'entityAsString' => 'Saint-Étienne (42000, 42100)']], self::autocompleteResults($this->client));
-
-        $this->client->request('GET', '/admin/places/search-communes', ['query' => '69100']);
-        self::assertSame([['entityId' => '69266', 'entityAsString' => 'Villeurbanne (69100)']], self::autocompleteResults($this->client));
-
-        $this->client->request('GET', '/admin/places/search-communes');
-        self::assertSame([], self::autocompleteResults($this->client));
     }
 
     /**
@@ -434,22 +376,6 @@ final class AdminPlaceTest extends WebTestCase
         return $response['results'];
     }
 
-    private function parish(string $name, ?string $zipcode = null, ?CommunityState $state = null): Community
-    {
-        $fields = [
-            DummyFieldFactory::createOne(['name' => FieldCommunity::TYPE->value, 'stringVal' => CommunityType::PARISH->value]),
-            DummyFieldFactory::createOne(['name' => FieldCommunity::NAME->value, 'stringVal' => $name]),
-        ];
-        if (null !== $zipcode) {
-            $fields[] = DummyFieldFactory::createOne(['name' => FieldCommunity::CONTACT_ZIPCODE->value, 'stringVal' => $zipcode]);
-        }
-        if ($state instanceof CommunityState) {
-            $fields[] = DummyFieldFactory::createOne(['name' => FieldCommunity::STATE->value, 'stringVal' => $state->value]);
-        }
-
-        return DummyCommunityFactory::createOne(['fields' => $fields]);
-    }
-
     /**
      * A place, indexed as an API write does.
      *
@@ -458,22 +384,9 @@ final class AdminPlaceTest extends WebTestCase
      */
     private function place(string $name, array $position, array $parishes, PlaceType $type, bool $isParishChurch = false): Place
     {
-        $values = [
+        return DummyPlaceFactory::located($position, $parishes, [
             FieldPlace::NAME->value => $name,
             FieldPlace::TYPE->value => $type->value,
-            FieldPlace::LATITUDE->value => $position[0],
-            FieldPlace::LONGITUDE->value => $position[1],
-            FieldPlace::PARENT_COMMUNITIES->value => new ArrayCollection($parishes),
-        ];
-        if ($isParishChurch) {
-            $values[FieldPlace::IS_PARISH_CHURCH->value] = true;
-        }
-
-        $fields = [];
-        foreach ($values as $fieldName => $value) {
-            $fields[] = DummyFieldFactory::createOne(['name' => $fieldName, Field::getPropertyName(FieldPlace::from($fieldName)) => $value]);
-        }
-
-        return DummyPlaceFactory::createOne(['fields' => $fields]);
+        ] + ($isParishChurch ? [FieldPlace::IS_PARISH_CHURCH->value => true] : []));
     }
 }

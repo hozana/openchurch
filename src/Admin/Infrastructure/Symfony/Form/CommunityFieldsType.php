@@ -6,7 +6,6 @@ namespace App\Admin\Infrastructure\Symfony\Form;
 
 use App\Admin\Application\AdminCommunityFields;
 use App\Field\Domain\Enum\FieldCommunity;
-use App\Field\Domain\Enum\FieldPlace;
 use App\FieldHolder\Community\Domain\Enum\CommunityState;
 use BackedEnum;
 use Doctrine\DBAL\Types\Types;
@@ -50,9 +49,9 @@ final class CommunityFieldsType extends AdminFieldsType
         return AdminCommunityFields::editable();
     }
 
-    protected function label(FieldCommunity|FieldPlace $name): string
+    protected function label(string $name): string
     {
-        return $name instanceof FieldCommunity ? AdminCommunityFields::label($name) : throw self::notACommunityField($name);
+        return AdminCommunityFields::label(FieldCommunity::from($name));
     }
 
     protected function requiredNameMessage(): string
@@ -60,8 +59,10 @@ final class CommunityFieldsType extends AdminFieldsType
         return 'Ce champ est obligatoire pour créer une paroisse.';
     }
 
-    protected function relation(FieldCommunity|FieldPlace $name, array $options): ?array
+    protected function relation(string $name, array $options): ?array
     {
+        $name = FieldCommunity::from($name);
+
         return match ($name) {
             FieldCommunity::PARENT_COMMUNITY_ID => ['multiple' => false, 'url' => self::url($options, 'diocese_autocomplete_url'), 'help' => null, 'withParent' => false],
             FieldCommunity::REPLACES => ['multiple' => true, 'url' => self::url($options, 'parish_autocomplete_url'), 'help' => self::REPLACES_HELP, 'withParent' => true],
@@ -69,12 +70,9 @@ final class CommunityFieldsType extends AdminFieldsType
         };
     }
 
-    protected function addValue(FormBuilderInterface $field, FieldCommunity|FieldPlace $name, bool $required, array $options): void
+    protected function addValue(FormBuilderInterface $field, string $name, bool $required): void
     {
-        if (!$name instanceof FieldCommunity) {
-            throw self::notACommunityField($name);
-        }
-
+        $name = FieldCommunity::from($name);
         $type = $name->getType();
         if (FieldCommunity::CONTACT_COUNTRY_CODE === $name) {
             $field->add('value', CountryType::class, self::valueOptions($required) + ['placeholder' => '—']);
@@ -97,20 +95,5 @@ final class CommunityFieldsType extends AdminFieldsType
         if (CommunityState::DELETED->value === $state && null === $reason->getData()) {
             $reason->addError(new FormError('Un motif de suppression est obligatoire pour une paroisse supprimée.'));
         }
-    }
-
-    /**
-     * @param array<string, mixed> $options
-     */
-    private static function url(array $options, string $option): string
-    {
-        $url = $options[$option] ?? null;
-
-        return is_string($url) ? $url : throw new LogicException(sprintf('The %s option is missing.', $option));
-    }
-
-    private static function notACommunityField(FieldPlace $name): LogicException
-    {
-        return new LogicException(sprintf('Field %s is not a field of communities.', $name->value));
     }
 }

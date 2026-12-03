@@ -74,16 +74,13 @@ final readonly class AdminFieldsWriter
     /**
      * Applies the payloads, checks the parish or the place, and writes everything, or nothing if anything is rejected.
      *
-     * @param list<Field>                                                    $payloads
-     * @param list<string>                                                   $initialViolations the violations before the changes: only new ones reject them
-     * @param (Closure(): void)|null                                         $then              further changes or checks, once the payloads are applied
-     * @param (Closure(ConstraintViolationListInterface): list<string>)|null $explain           turns the violations which made FieldService
-     *                                                                                          reject the payloads into errors admins can act on; called
-     *                                                                                          before the changes are discarded
+     * @param list<Field>            $payloads
+     * @param list<string>           $initialViolations the violations before the changes: only new ones reject them
+     * @param (Closure(): void)|null $then              further changes, once the payloads are applied
      *
      * @throws FieldsRejectedException
      */
-    public function write(Community|Place $holder, Agent $agent, array $payloads, array $initialViolations, ?Closure $then = null, ?Closure $explain = null): void
+    public function write(Community|Place $holder, Agent $agent, array $payloads, array $initialViolations, ?Closure $then = null): void
     {
         try {
             $this->fieldService->upsertFields($holder, $payloads, $agent);
@@ -96,11 +93,9 @@ final readonly class AdminFieldsWriter
 
             throw $e;
         } catch (ValidationException $e) {
-            $violations = $e->getConstraintViolationList();
-            $errors = $explain instanceof Closure ? $explain($violations) : self::messages($violations);
             $this->discardChanges();
 
-            throw new FieldsRejectedException($errors);
+            throw new FieldsRejectedException(self::messages($e->getConstraintViolationList()));
         } catch (ProblemExceptionInterface $e) {
             $this->discardChanges();
 
@@ -115,11 +110,13 @@ final readonly class AdminFieldsWriter
     }
 
     /**
+     * The violations of the holder, including the rules of a place that only hold once a write is applied.
+     *
      * @return list<string>
      */
     public function violationMessages(Community|Place $holder): array
     {
-        return self::messages($this->validator->validate($holder));
+        return self::messages($this->validator->validate($holder, groups: $holder instanceof Place ? ['Default', Place::WRITE_GROUP] : null));
     }
 
     private function removeField(Community|Place $holder, Field $field): void
@@ -165,7 +162,7 @@ final readonly class AdminFieldsWriter
     /**
      * @return list<string>
      */
-    public static function messages(ConstraintViolationListInterface $violations): array
+    private static function messages(ConstraintViolationListInterface $violations): array
     {
         return array_values(array_map(
             static fn (ConstraintViolationInterface $violation): string => (string) $violation->getMessage(),

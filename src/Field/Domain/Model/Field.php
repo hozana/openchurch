@@ -242,6 +242,18 @@ class Field
                     ->addViolation()
                 ;
             }
+
+            $bound = match ($enum) {
+                FieldPlace::LATITUDE => Place::MAX_LATITUDE,
+                FieldPlace::LONGITUDE => Place::MAX_LONGITUDE,
+                default => null,
+            };
+            if (null !== $bound && is_float($this->value) && abs($this->value) > $bound) {
+                $context->buildViolation(sprintf('Field %s must be a number of degrees between -%d and %d', $this->name, $bound, $bound))
+                    ->atPath('value')
+                    ->addViolation()
+                ;
+            }
         }
 
         $this->validateSingleReplacement($context);

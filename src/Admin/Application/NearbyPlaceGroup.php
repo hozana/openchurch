@@ -10,11 +10,9 @@ namespace App\Admin\Application;
 final readonly class NearbyPlaceGroup
 {
     /**
-     * @param ?string              $parishId         null for the places belonging to no parish found
-     * @param ?float               $distance         in km, the one of the parish for the API: null for a parish found by
-     *                                               zip code
-     * @param list<NearbyPlaceRow> $places           nearest first
-     * @param int                  $hiddenPlaceCount the farther places of the group, left out of $places
+     * @param ?string              $parishId null for the places belonging to no parish found
+     * @param ?float               $distance in km: null for a parish found by zip code
+     * @param list<NearbyPlaceRow> $places   nearest first
      */
     public function __construct(
         public ?string $parishId,

@@ -114,6 +114,17 @@ final class FieldUnitTest extends KernelTestCase
         self::assertCount(0, $this->validator->validate($replacing));
     }
 
+    public function testCoordinatesAreInDegrees(): void
+    {
+        $place = DummyPlaceFactory::new()->withoutPersisting()->create();
+        $field = static fn (FieldPlace $name, float $value): Field => DummyFieldFactory::new()->withoutPersisting()->create(['place' => $place, 'name' => $name->value, 'value' => $value]);
+
+        self::assertCount(0, $this->validator->validate($field(FieldPlace::LATITUDE, -90.0)));
+        self::assertCount(0, $this->validator->validate($field(FieldPlace::LONGITUDE, 180.0)));
+        self::assertSame('Field latitude must be a number of degrees between -90 and 90', $this->validator->validate($field(FieldPlace::LATITUDE, 90.5))->get(0)->getMessage());
+        self::assertSame('Field longitude must be a number of degrees between -180 and 180', $this->validator->validate($field(FieldPlace::LONGITUDE, -181.0))->get(0)->getMessage());
+    }
+
     public function testNotInsertPlacesInReplacesField(): void
     {
         $field = DummyFieldFactory::new()->withoutPersisting()->create([

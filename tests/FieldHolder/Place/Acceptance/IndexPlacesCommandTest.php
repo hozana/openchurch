@@ -4,22 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\FieldHolder\Place\Acceptance;
 
-use App\Field\Domain\Enum\FieldCommunity;
 use App\Field\Domain\Enum\FieldPlace;
 use App\Field\Domain\Enum\FieldReliability;
-use App\Field\Domain\Model\Field;
-use App\FieldHolder\Community\Domain\Enum\CommunityType;
-use App\FieldHolder\Community\Domain\Model\Community;
 use App\FieldHolder\Community\Domain\Service\SearchHelperInterface;
 use App\FieldHolder\Place\Application\PlaceSearchIndexer;
 use App\FieldHolder\Place\Domain\Enum\PlaceState;
-use App\FieldHolder\Place\Domain\Model\Place;
 use App\Shared\Domain\Enum\SearchIndex;
-use App\Tests\Field\DummyFactory\DummyFieldFactory;
 use App\Tests\FieldHolder\Community\DummyFactory\DummyCommunityFactory;
 use App\Tests\FieldHolder\Place\DummyFactory\DummyPlaceFactory;
 use App\Tests\Helper\AcceptanceTestHelper;
-use Doctrine\Common\Collections\ArrayCollection;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
@@ -39,19 +32,8 @@ final class IndexPlacesCommandTest extends AcceptanceTestHelper
 
     public function testTheIndexIsRebuiltFromTheDatabase(): void
     {
-        $parish = $this->community(CommunityType::PARISH);
-        $otherParish = $this->community(CommunityType::PARISH);
-        // A more reliable agent moved the place from the diocese to the parishes
-        $place = $this->place([
-            [FieldPlace::NAME, 'Église Saint-Jean', FieldReliability::MEDIUM],
-            [FieldPlace::PARENT_COMMUNITIES, new ArrayCollection([$this->community(CommunityType::DIOCESE)]), FieldReliability::LOW],
-            [FieldPlace::PARENT_COMMUNITIES, new ArrayCollection([$parish, $otherParish]), FieldReliability::HIGH],
-        ]);
-        $withoutParish = $this->place([]);
-        $deleted = $this->place([[FieldPlace::STATE, PlaceState::DELETED->value, FieldReliability::HIGH]]);
-        $notLocated = DummyPlaceFactory::createOne();
-        $this->em->clear();
-        // The index is out of date: it misses documents, and has some of a place which no longer exists
+        $place = DummyPlaceFactory::located([45.76, 4.83]);
+        // The index is out of date: it misses documents, and has one of a place which no longer exists
         $this->searchHelper->deleteIndex(SearchIndex::PLACE);
         $this->searchHelper->createIndex(SearchIndex::PLACE);
         $this->searchHelper->putMapping(SearchIndex::PLACE);
@@ -59,57 +41,38 @@ final class IndexPlacesCommandTest extends AcceptanceTestHelper
 
         $this->runCommand('app:index:places');
 
-        $documents = $this->indexedDocuments();
-        self::assertEqualsCanonicalizing(
-            ["{$place->id}_{$parish->id}", "{$place->id}_{$otherParish->id}", (string) $withoutParish->id],
-            array_keys($documents),
-        );
-        self::assertSame('Église Saint-Jean', $documents["{$place->id}_{$parish->id}"]['name']);
-        self::assertNotContains((string) $deleted->id, array_column($documents, 'placeId'));
-        self::assertNotContains((string) $notLocated->id, array_column($documents, 'placeId'));
-
-        // The incremental indexing builds the same documents
-        $this->em->clear();
-        $places = array_map(fn (Place $place): ?Place => $this->em->find(Place::class, $place->id), [$place, $withoutParish, $deleted, $notLocated]);
-        self::assertEquals($documents, self::getContainer()->get(PlaceSearchIndexer::class)->documents(array_filter($places)));
+        self::assertSame([(string) $place->id], array_keys($this->placeDocuments()));
     }
 
     /**
-     * @return array<string, array<string, mixed>> the sources, indexed by document id
+     * The full indexing and the incremental one must build the same documents, from the retained values.
      */
-    private function indexedDocuments(): array
+    public function testFullAndIncrementalIndexingAgree(): void
     {
-        $this->searchHelper->refresh(SearchIndex::PLACE);
-        $results = $this->searchHelper->search(SearchIndex::PLACE, ['query' => ['match_all' => (object) []], 'size' => 100]);
+        $parish = DummyCommunityFactory::parish();
+        $otherParish = DummyCommunityFactory::parish();
+        $place = DummyPlaceFactory::located([45.76, 4.83], [$parish, $otherParish], reliability: FieldReliability::HIGH);
+        // A less trustable agent locates it in Paris, in another parish
+        DummyPlaceFactory::addValues($place, [
+            FieldPlace::LATITUDE->value => 48.85,
+            FieldPlace::LONGITUDE->value => 2.35,
+            FieldPlace::PARENT_COMMUNITIES->value => [DummyCommunityFactory::parish()],
+        ], FieldReliability::LOW);
+        $deleted = DummyPlaceFactory::located([45.76, 4.83], [$parish], [FieldPlace::STATE->value => PlaceState::DELETED->value]);
+        $unlocated = DummyPlaceFactory::withValues([FieldPlace::LATITUDE->value => 45.76]);
 
-        $documents = [];
-        foreach ($results['hits']['hits'] as $hit) {
-            $documents[$hit['_id']] = $hit['_source'];
-        }
+        $this->runCommand('app:index:places');
+        $fullDocuments = $this->placeDocuments();
+        self::assertEquals([(string) $place->id => [
+            'placeId' => (string) $place->id,
+            'parishIds' => [(string) $parish->id, (string) $otherParish->id],
+            'location' => ['lat' => 45.76, 'lon' => 4.83],
+        ]], $fullDocuments);
 
-        return $documents;
-    }
-
-    private function community(CommunityType $type): Community
-    {
-        return DummyCommunityFactory::createOne([
-            'fields' => [DummyFieldFactory::createOne(['name' => FieldCommunity::TYPE->value, 'stringVal' => $type->value])],
-        ]);
-    }
-
-    /**
-     * A place located in Lyon.
-     *
-     * @param list<array{FieldPlace, mixed, string}> $values names, values and reliabilities
-     */
-    private function place(array $values): Place
-    {
-        $values = [[FieldPlace::LATITUDE, 45.76, FieldReliability::MEDIUM], [FieldPlace::LONGITUDE, 4.83, FieldReliability::MEDIUM], ...$values];
-        $fields = [];
-        foreach ($values as [$name, $value, $reliability]) {
-            $fields[] = DummyFieldFactory::createOne(['name' => $name->value, Field::getPropertyName($name) => $value, 'reliability' => $reliability]);
-        }
-
-        return DummyPlaceFactory::createOne(['fields' => $fields]);
+        $this->searchHelper->deleteIndex(SearchIndex::PLACE);
+        $this->searchHelper->createIndex(SearchIndex::PLACE);
+        $this->searchHelper->putMapping(SearchIndex::PLACE);
+        self::getContainer()->get(PlaceSearchIndexer::class)->index($place, $deleted, $unlocated);
+        self::assertSame($fullDocuments, $this->placeDocuments());
     }
 }
