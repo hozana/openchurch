@@ -4,39 +4,25 @@ declare(strict_types=1);
 
 namespace App\Admin\Application;
 
-use ApiPlatform\Metadata\Exception\ProblemExceptionInterface;
-use ApiPlatform\Validator\Exception\ValidationException;
 use App\Admin\Domain\Model\AdminUser;
 use App\Agent\Domain\Model\Agent;
-use App\Field\Application\FieldService;
 use App\Field\Domain\Enum\FieldCommunity;
 use App\Field\Domain\Model\Field;
-use App\Field\Domain\Repository\FieldRepositoryInterface;
 use App\FieldHolder\Community\Domain\Enum\CommunityType;
 use App\FieldHolder\Community\Domain\Model\Community;
 use App\FieldHolder\Community\Domain\Repository\CommunityRepositoryInterface;
-use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
-use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
-use Symfony\Component\Validator\ConstraintViolationInterface;
-use Symfony\Component\Validator\ConstraintViolationListInterface;
-use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
  * Writes the values admins give to a parish's fields, on behalf of the agent they share.
  */
 final readonly class CommunityFieldsEditor
 {
-    public const string SOURCE = 'admin';
-
     public function __construct(
-        private FieldService $fieldService,
+        private AdminFieldsWriter $writer,
         private CommunityLabeler $communityLabeler,
-        private FieldRepositoryInterface $fieldRepo,
         private CommunityRepositoryInterface $communityRepo,
         private ParishReplacements $replacements,
-        private ValidatorInterface $validator,
-        private EntityManagerInterface $em,
     ) {
     }
 
@@ -46,7 +32,7 @@ final readonly class CommunityFieldsEditor
      *
      * @param list<AdminFieldInput> $inputs
      *
-     * @throws CommunityFieldsRejectedException
+     * @throws FieldsRejectedException
      */
     public function create(AdminUser $adminUser, array $inputs): Community
     {
@@ -56,8 +42,8 @@ final readonly class CommunityFieldsEditor
         $this->ensureApplicable($parish, $agent, $inputs, [...self::missingNameErrors($inputs), ...$this->replacements->errors($replacement, $agent)]);
         $this->communityRepo->add($parish);
 
-        [$payloads] = $this->prepareChanges($parish, $agent, $inputs);
-        $typePayload = new AdminFieldInput(FieldCommunity::TYPE, CommunityType::PARISH->value)->toPayload(self::SOURCE);
+        [$payloads] = $this->writer->prepareChanges($parish, $agent, $inputs);
+        $typePayload = new AdminFieldInput(FieldCommunity::TYPE, CommunityType::PARISH->value)->toPayload(AdminFieldsWriter::SOURCE);
         $this->write($parish, $agent, [$typePayload, ...$payloads], [], $replacement);
 
         return $parish;
@@ -70,7 +56,7 @@ final readonly class CommunityFieldsEditor
      *
      * @return int the number of changed fields
      *
-     * @throws CommunityFieldsRejectedException
+     * @throws FieldsRejectedException
      */
     public function apply(Community $parish, AdminUser $adminUser, array $inputs): int
     {
@@ -78,8 +64,8 @@ final readonly class CommunityFieldsEditor
         $replacement = $this->replacements->plan($parish, $agent, $inputs);
         $this->ensureApplicable($parish, $agent, $inputs, $this->replacements->errors($replacement, $agent));
 
-        $initialViolations = $this->violationMessages($parish);
-        [$payloads, $changes] = $this->prepareChanges($parish, $agent, $inputs);
+        $initialViolations = $this->writer->violationMessages($parish);
+        [$payloads, $changes] = $this->writer->prepareChanges($parish, $agent, $inputs);
         if (0 === $changes) {
             return 0;
         }
@@ -90,73 +76,14 @@ final readonly class CommunityFieldsEditor
     }
 
     /**
-     * Removes the admin values set to null, and turns the other changed values into payloads for FieldService.
-     *
-     * @param list<AdminFieldInput> $inputs
-     *
-     * @return array{list<Field>, int} the payloads, and the number of changed fields
-     */
-    private function prepareChanges(Community $parish, Agent $agent, array $inputs): array
-    {
-        $payloads = [];
-        $changes = 0;
-
-        foreach ($inputs as $input) {
-            $adminField = $parish->getFieldByNameAndAgent($input->name, $agent);
-
-            if (null === $input->value) {
-                if ($adminField instanceof Field) {
-                    $this->removeField($parish, $adminField);
-                    ++$changes;
-                }
-
-                continue;
-            }
-
-            if ($adminField instanceof Field && AdminFieldState::of($adminField)->equals($input->state())) {
-                continue;
-            }
-
-            $payloads[] = $input->toPayload(self::SOURCE);
-            ++$changes;
-        }
-
-        return [$payloads, $changes];
-    }
-
-    /**
-     * Applies the payloads, checks the community, and writes everything, or nothing if anything is rejected.
-     *
      * @param list<Field>  $payloads
      * @param list<string> $initialViolations
      *
-     * @throws CommunityFieldsRejectedException
+     * @throws FieldsRejectedException
      */
     private function write(Community $parish, Agent $agent, array $payloads, array $initialViolations, ParishReplacementPlan $replacement): void
     {
-        try {
-            $this->fieldService->upsertFields($parish, $payloads, $agent);
-            $this->replacements->apply($parish, $agent, $replacement);
-            $this->ensureNoNewViolation($parish, $initialViolations);
-        } catch (CommunityFieldsRejectedException $e) {
-            $this->discardChanges();
-
-            throw $e;
-        } catch (ValidationException $e) {
-            $this->discardChanges();
-
-            throw new CommunityFieldsRejectedException(self::messages($e->getConstraintViolationList()));
-        } catch (ProblemExceptionInterface $e) {
-            $this->discardChanges();
-
-            throw new CommunityFieldsRejectedException([$e->getDetail() ?? $e->getTitle() ?? $e->getType()]);
-        } catch (HttpExceptionInterface $e) {
-            $this->discardChanges();
-
-            throw new CommunityFieldsRejectedException([$e->getMessage()]);
-        }
-
-        $this->em->flush();
+        $this->writer->write($parish, $agent, $payloads, $initialViolations, fn () => $this->replacements->apply($parish, $agent, $replacement));
     }
 
     /**
@@ -165,25 +92,26 @@ final readonly class CommunityFieldsEditor
      * @param list<AdminFieldInput> $inputs
      * @param list<string>          $errors the errors already found, reported along with the ones of the inputs
      *
-     * @throws CommunityFieldsRejectedException
+     * @throws FieldsRejectedException
      */
     private function ensureApplicable(Community $parish, Agent $agent, array $inputs, array $errors = []): void
     {
         foreach ($inputs as $input) {
-            if (!AdminCommunityFields::isEditable($input->name)) {
-                throw new LogicException(sprintf('Field %s cannot be edited from the admin.', $input->name->value));
+            $name = $input->name;
+            if (!$name instanceof FieldCommunity || !AdminCommunityFields::isEditable($name)) {
+                throw new LogicException(sprintf('Field %s cannot be edited from the admin.', $name->value));
             }
 
-            $label = AdminCommunityFields::label($input->name);
+            $label = AdminCommunityFields::label($name);
             if (null === $input->value && null !== $input->explanation && !$parish->getFieldByNameAndAgent($input->name, $agent) instanceof Field) {
                 $errors[] = sprintf("« %s » : une explication ne peut accompagner qu'une valeur.", $label);
             }
 
-            $errors = [...$errors, ...$this->relationErrors($parish, $input)];
+            $errors = [...$errors, ...$this->relationErrors($parish, $name, $input)];
         }
 
         if ([] !== $errors) {
-            throw new CommunityFieldsRejectedException($errors);
+            throw new FieldsRejectedException($errors);
         }
     }
 
@@ -210,14 +138,14 @@ final readonly class CommunityFieldsEditor
      *
      * @return list<string>
      */
-    private function relationErrors(Community $parish, AdminFieldInput $input): array
+    private function relationErrors(Community $parish, FieldCommunity $name, AdminFieldInput $input): array
     {
-        $expectedType = self::expectedRelatedType($input->name);
+        $expectedType = self::expectedRelatedType($name);
         if (!$expectedType instanceof CommunityType || null === $input->value) {
             return [];
         }
 
-        $label = AdminCommunityFields::label($input->name);
+        $label = AdminCommunityFields::label($name);
         $ids = $input->relatedIds();
         if (in_array($parish->id?->toRfc4122(), $ids, true)) {
             return [sprintf('« %s » : une paroisse ne peut pas se désigner elle-même.', $label)];
@@ -253,62 +181,5 @@ final readonly class CommunityFieldsEditor
     private static function typeName(CommunityType $type): string
     {
         return CommunityType::DIOCESE === $type ? 'un diocèse' : 'une paroisse';
-    }
-
-    private function removeField(Community $parish, Field $field): void
-    {
-        // Leave $field->community set: the search index listener needs it to reindex the parish
-        $parish->fields->removeElement($field);
-        $this->fieldRepo->remove($field);
-    }
-
-    /**
-     * @param list<string> $initialViolations
-     */
-    private function ensureNoNewViolation(Community $parish, array $initialViolations): void
-    {
-        $newViolations = [];
-        foreach ($this->violationMessages($parish) as $violation) {
-            // Compare occurrences: an admin value can break a constraint the same way another agent's does
-            $key = array_search($violation, $initialViolations, true);
-            if (false === $key) {
-                $newViolations[] = $violation;
-            } else {
-                unset($initialViolations[$key]);
-            }
-        }
-
-        if ([] !== $newViolations) {
-            throw new CommunityFieldsRejectedException($newViolations);
-        }
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function violationMessages(Community $parish): array
-    {
-        return self::messages($this->validator->validate($parish));
-    }
-
-    /**
-     * Forgets the changes FieldService already made in memory, so that no later flush can write them.
-     * Every entity of the request gets detached (the logged-in admin included): callers must reload
-     * what they display afterwards.
-     */
-    private function discardChanges(): void
-    {
-        $this->em->clear();
-    }
-
-    /**
-     * @return list<string>
-     */
-    private static function messages(ConstraintViolationListInterface $violations): array
-    {
-        return array_values(array_map(
-            static fn (ConstraintViolationInterface $violation): string => (string) $violation->getMessage(),
-            iterator_to_array($violations),
-        ));
     }
 }

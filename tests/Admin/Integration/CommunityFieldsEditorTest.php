@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Admin\Integration;
 
 use App\Admin\Application\AdminFieldInput;
+use App\Admin\Application\AdminFieldsWriter;
 use App\Admin\Application\CommunityFieldsEditor;
-use App\Admin\Application\CommunityFieldsRejectedException;
+use App\Admin\Application\FieldsRejectedException;
 use App\Admin\Application\ParishReplacements;
 use App\Admin\Domain\Model\AdminUser;
 use App\Agent\Domain\Model\Agent;
@@ -93,7 +94,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
         self::assertSame(AdminUser::AGENT_NAME, $name->agent->name, 'The value is written on behalf of the agent of the admins');
         self::assertSame(FieldEngine::HUMAN, $name->engine);
         self::assertSame(FieldReliability::HIGH, $name->reliability);
-        self::assertSame(CommunityFieldsEditor::SOURCE, $name->source);
+        self::assertSame(AdminFieldsWriter::SOURCE, $name->source);
         self::assertCount(2, $parish->getFieldsByName(FieldCommunity::NAME), 'The scraper value is kept');
 
         $email = $parish->getMostTrustableFieldByName(FieldCommunity::CONTACT_EMAIL);
@@ -120,7 +121,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
         self::assertSame(AdminUser::AGENT_NAME, $type->agent->name);
         self::assertSame(FieldEngine::HUMAN, $type->engine);
         self::assertSame(FieldReliability::HIGH, $type->reliability);
-        self::assertSame(CommunityFieldsEditor::SOURCE, $type->source);
+        self::assertSame(AdminFieldsWriter::SOURCE, $type->source);
 
         $email = $parish->getMostTrustableFieldByName(FieldCommunity::CONTACT_EMAIL);
         self::assertSame('accueil@chapelle.example', $email?->getValue());
@@ -134,7 +135,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
 
     public function testCreatedParishRequiresAName(): void
     {
-        $this->expectException(CommunityFieldsRejectedException::class);
+        $this->expectException(FieldsRejectedException::class);
         $this->expectExceptionMessage('« Nom » : obligatoire pour créer une paroisse.');
 
         $this->editor->create($this->adminUser, [new AdminFieldInput(FieldCommunity::CONTACT_EMAIL, 'accueil@chapelle.example')]);
@@ -145,7 +146,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
         try {
             $this->editor->create($this->adminUser, [new AdminFieldInput(FieldCommunity::CONTACT_EMAIL, null, 'https://chapelle.example/contact')]);
             self::fail('A parish without a name must be rejected');
-        } catch (CommunityFieldsRejectedException $e) {
+        } catch (FieldsRejectedException $e) {
             self::assertSame([
                 '« Nom » : obligatoire pour créer une paroisse.',
                 "« Email » : une explication ne peut accompagner qu'une valeur.",
@@ -164,7 +165,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
                 new AdminFieldInput(FieldCommunity::STATE, CommunityState::DELETED->value),
             ]);
             self::fail('A deleted state without deletion reason must be rejected');
-        } catch (CommunityFieldsRejectedException $e) {
+        } catch (FieldsRejectedException $e) {
             self::assertSame(['Deletion reason is mandatory when reporting a state=deleted state.'], $e->errors);
         }
 
@@ -174,7 +175,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
 
     public function testCreatedParishParentMustBeADiocese(): void
     {
-        $this->expectException(CommunityFieldsRejectedException::class);
+        $this->expectException(FieldsRejectedException::class);
         $this->expectExceptionMessage("« Diocèse » : « Paroisse du Haillon » n'est pas un diocèse.");
 
         $this->editor->create($this->adminUser, [
@@ -266,7 +267,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
 
         $state = $this->reload($remy)->getMostTrustableFieldByName(FieldCommunity::STATE);
         self::assertSame(CommunityState::DELETED->value, $state?->getValue());
-        self::assertSame(CommunityFieldsEditor::SOURCE, $state->source);
+        self::assertSame(AdminFieldsWriter::SOURCE, $state->source);
     }
 
     public function testAParishWithAStateGivenByHandCannotBeDesignated(): void
@@ -281,13 +282,13 @@ final class CommunityFieldsEditorTest extends KernelTestCase
                 new AdminFieldInput(FieldCommunity::REPLACES, [(string) $remy->id?->toString()]),
             ]);
             self::fail('Designating the parish would overwrite, then lose on release, the state given by hand');
-        } catch (CommunityFieldsRejectedException $e) {
+        } catch (FieldsRejectedException $e) {
             self::assertSame(['« Remplace » : « Saint Remy des trois rivières » a une valeur « État » saisie à la main, à retirer avant de la désigner.'], $e->errors);
         }
 
         $state = $this->reload($remy)->getMostTrustableFieldByName(FieldCommunity::STATE);
         self::assertSame(CommunityState::ACTIVE->value, $state?->getValue());
-        self::assertSame(CommunityFieldsEditor::SOURCE, $state->source);
+        self::assertSame(AdminFieldsWriter::SOURCE, $state->source);
         self::assertCount(0, $this->reload($this->parish)->getFieldsByName(FieldCommunity::REPLACES));
     }
 
@@ -304,7 +305,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
                 new AdminFieldInput(FieldCommunity::REPLACES, [(string) $merged->id?->toString()]),
             ]);
             self::fail('A deleted parish must not be designated');
-        } catch (CommunityFieldsRejectedException $e) {
+        } catch (FieldsRejectedException $e) {
             self::assertSame(['« Remplace » : « Saint Vigor au pays athisien » est déjà supprimée.'], $e->errors);
         }
 
@@ -324,7 +325,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
                 new AdminFieldInput(FieldCommunity::REPLACES, [(string) $remy->id?->toString()]),
             ]);
             self::fail('A deleted parish must not replace others');
-        } catch (CommunityFieldsRejectedException $e) {
+        } catch (FieldsRejectedException $e) {
             self::assertSame(["« Remplace » : une paroisse supprimée ne peut pas en remplacer d'autres."], $e->errors);
         }
 
@@ -358,7 +359,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
         try {
             $this->editor->create($this->adminUser, [new AdminFieldInput(FieldCommunity::REPLACES, [(string) $merged->id?->toString()])]);
             self::fail('A deleted parish must not be designated');
-        } catch (CommunityFieldsRejectedException $e) {
+        } catch (FieldsRejectedException $e) {
             self::assertSame([
                 '« Nom » : obligatoire pour créer une paroisse.',
                 '« Remplace » : « Saint Vigor au pays athisien » est déjà supprimée.',
@@ -424,7 +425,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
                 new AdminFieldInput(FieldCommunity::STATE, CommunityState::DELETED->value),
             ]);
             self::fail('A deleted state without deletion reason must be rejected');
-        } catch (CommunityFieldsRejectedException $e) {
+        } catch (FieldsRejectedException $e) {
             self::assertSame(['Deletion reason is mandatory when reporting a state=deleted state.'], $e->errors);
         }
 
@@ -435,7 +436,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
 
     public function testNewViolationOfAnExistingKindIsRejected(): void
     {
-        $this->expectException(CommunityFieldsRejectedException::class);
+        $this->expectException(FieldsRejectedException::class);
         $this->expectExceptionMessage("Country code 'fr' is not valid.");
 
         // The scraper already stores this invalid value, but the admin must not add one more
@@ -444,7 +445,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
 
     public function testUnknownRelatedCommunityIsRejected(): void
     {
-        $this->expectException(CommunityFieldsRejectedException::class);
+        $this->expectException(FieldsRejectedException::class);
 
         $this->editor->apply($this->parish, $this->adminUser, [
             new AdminFieldInput(FieldCommunity::PARENT_COMMUNITY_ID, Uuid::v7()->toString()),
@@ -472,7 +473,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
             new AdminFieldInput(FieldCommunity::DELETION_REASON, 'duplicate'),
         ]);
 
-        $this->expectException(CommunityFieldsRejectedException::class);
+        $this->expectException(FieldsRejectedException::class);
         $this->expectExceptionMessage('Deletion reason is mandatory when reporting a state=deleted state.');
 
         $this->editor->apply($this->parish, $this->adminUser, [new AdminFieldInput(FieldCommunity::DELETION_REASON, null)]);
@@ -480,7 +481,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
 
     public function testExplanationAloneIsRejected(): void
     {
-        $this->expectException(CommunityFieldsRejectedException::class);
+        $this->expectException(FieldsRejectedException::class);
         $this->expectExceptionMessage("« Email » : une explication ne peut accompagner qu'une valeur.");
 
         $this->editor->apply($this->parish, $this->adminUser, [new AdminFieldInput(FieldCommunity::CONTACT_EMAIL, null, 'https://haillon.example')]);
@@ -488,7 +489,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
 
     public function testTooLongValueIsRejected(): void
     {
-        $this->expectException(CommunityFieldsRejectedException::class);
+        $this->expectException(FieldsRejectedException::class);
         $this->expectExceptionMessage('Field website cannot be longer than 255 characters');
 
         $this->editor->apply($this->parish, $this->adminUser, [new AdminFieldInput(FieldCommunity::WEBSITE, 'https://example.com/'.str_repeat('a', 300))]);
@@ -501,7 +502,7 @@ final class CommunityFieldsEditorTest extends KernelTestCase
      */
     public function testInvalidRelationsAreRejected(FieldCommunity $name, callable $value, string $error): void
     {
-        $this->expectException(CommunityFieldsRejectedException::class);
+        $this->expectException(FieldsRejectedException::class);
         $this->expectExceptionMessage($error);
 
         $this->editor->apply($this->parish, $this->adminUser, [new AdminFieldInput($name, $value($this))]);
