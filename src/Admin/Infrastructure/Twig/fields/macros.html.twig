@@ -1,0 +1,76 @@
+{#
+ # The values every agent gave to the fields of a parish or of a place, next to the inputs of the admin values.
+ #}
+
+{# reset_notes: what resetting a field does besides, indexed by field name #}
+{% macro table(fields, form, reset_notes = {}) %}
+    {% set engine_labels = {human: 'humain', ai: 'IA', scraper: 'scraper'} %}
+    {% set reliability_labels = {high: 'fiabilité haute', medium: 'fiabilité moyenne', low: 'fiabilité basse'} %}
+
+    <table class="table datagrid admin-fields">
+        <thead>
+            <tr>
+                <th>Champ</th>
+                <th>Valeurs par agent</th>
+                <th>Valeur admin</th>
+                <th><span class="visually-hidden">Actions</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for field in fields %}
+                <tr data-field="{{ field.name.value }}">
+                    <th scope="row">
+                        {{ field.label }}
+                        <div><code class="small">{{ field.name.value }}</code></div>
+                    </th>
+                    <td>
+                        {% for value in field.values %}
+                            <div class="mb-2 {{ value.isRetained ? 'fw-semibold' }}">
+                                {{ value.value is same as('') ? '∅' : value.value }}
+                                {% if value.isRetained %}
+                                    <twig:ea:Badge color="success">retenue</twig:ea:Badge>
+                                {% endif %}
+                                <div class="small text-muted fw-normal">
+                                    {{ value.agentName }} · {{ engine_labels[value.engine] ?? value.engine }} · {{ reliability_labels[value.reliability] ?? value.reliability }}
+                                    {%- if value.updatedAt %} · {{ value.updatedAt|date('d/m/Y') }}{% endif %}
+                                    {%- if value.explanation %} · {{ value.explanation }}{% endif %}
+                                </div>
+                            </div>
+                        {% else %}
+                            <span class="text-muted">Aucune valeur</span>
+                        {% endfor %}
+                    </td>
+                    <td>
+                        {% if field.editable %}
+                            {% set field_form = form[field.name.value] %}
+                            {{ form_widget(field_form.value) }}
+                            {{ form_help(field_form.value) }}
+                            {{ form_errors(field_form.value) }}
+                            <div class="mt-2">{{ form_widget(field_form.explanation) }}</div>
+                        {% else %}
+                            <span class="text-muted">Lecture seule</span>
+                        {% endif %}
+                    </td>
+                    <td class="actions">
+                        {% if field.editable and field.hasAdminValue %}
+                            <twig:ea:Button color="danger" size="sm" variant="ghost" form="reset-{{ field.name.value }}" class="action-reset"
+                                onclick="return confirm('Supprimer la valeur admin de « {{ field.label|e('js') }} » ? {{ (reset_notes[field.name.value] ?? '')|e('js') }}Les modifications non enregistrées de la page seront perdues.')">Réinitialiser</twig:ea:Button>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endmacro %}
+
+{#
+ # The forms of the reset buttons of the table. They must be outside of the main form, since HTML forms can't be
+ # nested: the buttons point to them through their "form" attribute.
+ #}
+{% macro reset_forms(fields, route, parameters, csrf_token_id) %}
+    {% for field in fields|filter(field => field.editable and field.hasAdminValue) %}
+        <form id="reset-{{ field.name.value }}" method="post" action="{{ path(route, parameters|merge({name: field.name.value})) }}">
+            <input type="hidden" name="_token" value="{{ csrf_token(csrf_token_id) }}">
+        </form>
+    {% endfor %}
+{% endmacro %}
