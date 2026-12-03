@@ -13,6 +13,7 @@ use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
 use ApiPlatform\Metadata\QueryParameter;
 use App\Field\Domain\Model\Field;
+use App\FieldHolder\Community\Application\NearbyParishSearch;
 use App\FieldHolder\Community\Domain\Model\Community;
 use App\FieldHolder\Community\Infrastructure\ApiPlatform\Input\CommunityWikidataInput;
 use App\FieldHolder\Community\Infrastructure\ApiPlatform\State\Processor\CreateCommunityProcessor;
@@ -55,7 +56,9 @@ use Symfony\Component\Uid\Uuid;
             'parentWikidataId' => new QueryParameter(schema: ['type' => 'integer'], description: 'Wikidata id of the parent community'),
             'name' => new QueryParameter(schema: ['type' => 'string'], description: 'Full-text search on the name, requires a type'),
             // No constraint derived from the schema: a single zip code is ignored by the provider, not rejected
-            'contactZipcodes' => new QueryParameter(schema: ['type' => 'array', 'items' => ['type' => 'string']], description: 'Zip codes of the contact address', constraints: []),
+            'contactZipcodes' => new QueryParameter(schema: ['type' => 'array', 'items' => ['type' => 'string']], description: 'Zip codes of the contact address. With near, their parishes follow the nearby ones, without distance', constraints: []),
+            'near' => new QueryParameter(schema: ['type' => 'string', 'example' => '45.7578,4.8320'], description: 'Requires type=parish: the parishes having a place within the radius of this "<latitude>,<longitude>" position, nearest first, with the distance of their nearest place in km', constraints: []),
+            'radius' => new QueryParameter(schema: ['type' => 'number', 'default' => NearbyParishSearch::DEFAULT_RADIUS, 'exclusiveMinimum' => 0, 'maximum' => NearbyParishSearch::MAX_RADIUS], description: 'Requires near: the radius of the search, in km', constraints: []),
         ],
     ),
     new Get(
@@ -86,14 +89,20 @@ final class CommunityResource
 
         #[Groups(['communities'])]
         public array $fields = [],
+
+        /** In km, to the nearest place of the parish found by proximity */
+        #[Groups(['communities'])]
+        #[ApiProperty(readable: true, writable: false)]
+        public ?float $distance = null,
     ) {
     }
 
-    public static function fromModel(Community $community): self
+    public static function fromModel(Community $community, ?float $distance = null): self
     {
         return new self(
             $community->id,
             $community->fields->toArray(),
+            $distance,
         );
     }
 }
