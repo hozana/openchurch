@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Admin\Acceptance;
 
+use App\Admin\Domain\Exception\AddressesUnavailableException;
+use App\Admin\Domain\Model\Address;
 use App\Admin\Domain\Model\AdminUser;
+use App\Admin\Domain\Service\AddressSearchInterface;
 use App\Agent\Domain\Model\Agent;
 use App\Field\Domain\Enum\FieldEngine;
 use App\Field\Domain\Enum\FieldPlace;
@@ -81,8 +84,61 @@ final class AdminPlaceEditTest extends WebTestCase
         self::assertResponseRedirects('http://localhost/admin/login');
         $this->client->request('POST', "/admin/places/{$this->place->id}/fields/name/reset");
         self::assertResponseRedirects('http://localhost/admin/login');
+        $this->client->request('GET', '/admin/places/search-addresses', ['query' => 'lyon']);
+        self::assertResponseRedirects('http://localhost/admin/login');
 
         self::assertSame($places, $this->placeCount());
+    }
+
+    /**
+     * The id of a result holds the values the page fills in the inputs of the same names.
+     */
+    public function testTheAddressSearch(): void
+    {
+        $addressSearch = $this->createStub(AddressSearchInterface::class);
+        $addressSearch->method('search')->willReturn([
+            new Address("Église Sainte-Jeanne d'Arc, Nice", 43.71, 7.27, null, null, 'Nice'),
+            new Address('Rue Saint Georges 69005 Lyon', 45.757282, 4.824728, 'Rue Saint Georges', '69005', 'Lyon'),
+        ]);
+        self::getContainer()->set(AddressSearchInterface::class, $addressSearch);
+        // A reboot would bring the real service back
+        $this->client->disableReboot();
+        $this->client->loginUser($this->adminUser, 'admin');
+
+        $crawler = $this->client->request('GET', "/admin/places/{$this->place->id}/edit");
+        $search = $crawler->filter('#place-address-search');
+        self::assertSame('1', $search->attr('data-has-location'), 'Its position is replaced after a confirmation only');
+        $url = $search->attr('data-ea-autocomplete-endpoint-url');
+        self::assertNotNull($url);
+        $this->client->request('GET', "{$url}&query=saint-georges");
+
+        self::assertResponseIsSuccessful();
+        $values = ['latitude' => 45.757282, 'longitude' => 4.824728, 'address' => 'Rue Saint Georges', 'zipcode' => '69005', 'city' => 'Lyon', 'countryCode' => 'FR'];
+        self::assertSame(['results' => [
+            // A named place has no street: the address stays as it is; an unknown zip code clears the former one
+            [
+                'entityId' => json_encode(['latitude' => 43.71, 'longitude' => 7.27, 'zipcode' => null, 'city' => 'Nice', 'countryCode' => 'FR']),
+                'entityAsString' => "Église Sainte-Jeanne d'Arc, Nice",
+            ],
+            ['entityId' => json_encode($values), 'entityAsString' => 'Rue Saint Georges 69005 Lyon'],
+        ], 'next_page' => null], json_decode((string) $this->client->getResponse()->getContent(), true));
+        foreach (array_keys($values) as $name) {
+            self::assertCount(1, $crawler->filter("[name=\"place_fields[{$name}][value]\"]"), "The page has an input for {$name}");
+        }
+    }
+
+    public function testTheAddressesBeingUnavailableIsReported(): void
+    {
+        $addressSearch = $this->createStub(AddressSearchInterface::class);
+        $addressSearch->method('search')->willThrowException(new AddressesUnavailableException('Could not search the addresses'));
+        self::getContainer()->set(AddressSearchInterface::class, $addressSearch);
+        $this->client->disableReboot();
+        $this->client->loginUser($this->adminUser, 'admin');
+
+        $this->client->request('GET', '/admin/places/search-addresses', ['query' => 'lyon']);
+
+        self::assertResponseStatusCodeSame(503);
+        self::assertSame(['results' => [], 'next_page' => null], json_decode((string) $this->client->getResponse()->getContent(), true));
     }
 
     /**
@@ -207,10 +263,11 @@ final class AdminPlaceEditTest extends WebTestCase
     {
         $this->client->loginUser($this->adminUser, 'admin');
         $crawler = $this->client->request('GET', '/admin/places', ['commune' => self::LYON]);
-        $crawler = $this->client->click($crawler->selectLink('Créer un lieu')->link());
+        $crawler = $this->client->click($crawler->selectLink('Créer une église')->link());
 
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('h1', 'Nouvelle église');
+        self::assertSame('0', $crawler->filter('#place-address-search')->attr('data-has-location'));
         self::assertSame('/admin/places?commune=69123', $crawler->selectLink('Retour à la liste')->attr('href'));
         self::assertCount(1, $crawler->filter('legend.required'), 'Only the name is marked as required');
         self::assertSelectorTextContains('legend.required', 'Nom');
@@ -325,10 +382,11 @@ final class AdminPlaceEditTest extends WebTestCase
     {
         $place = DummyPlaceFactory::scraped($this->scraper, 'Chapelle sans position', []);
         $this->client->loginUser($this->adminUser, 'admin');
-        $this->client->request('GET', "/admin/places/{$place->id}/edit");
+        $crawler = $this->client->request('GET', "/admin/places/{$place->id}/edit");
 
         self::assertSelectorNotExists('a.openstreetmap');
         self::assertSelectorTextContains('.no-location', 'Sans position');
+        self::assertSame('0', $crawler->filter('#place-address-search')->attr('data-has-location'), 'An address sets its position without confirmation');
     }
 
     public function testUnknownPlace(): void

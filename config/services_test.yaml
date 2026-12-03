@@ -27,3 +27,8 @@ services:
       $path: "%kernel.project_dir%/tests/Admin/Fixtures/communes.php"
     # Replaced by failing stubs in some tests
     public: true
+
+  # Replaced by stubs in some tests
+  App\Admin\Domain\Service\AddressSearchInterface:
+    class: App\Admin\Infrastructure\Http\IgnAddressSearch
+    public: true
