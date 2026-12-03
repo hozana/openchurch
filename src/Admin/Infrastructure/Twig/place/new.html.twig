@@ -17,6 +17,8 @@
         l'API les expose. Sans latitude ni longitude, l'église n'est pas trouvée par la recherche de paroisses proches.
     </twig:ea:Alert>
 
+    {{ include('@admin/place/_address_search.html.twig', {has_location: false}) }}
+
     {{ form_start(form, {attr: {id: 'place-fields-form', novalidate: 'novalidate'}}) }}
         {{ form_widget(form) }}
     {{ form_end(form) }}
