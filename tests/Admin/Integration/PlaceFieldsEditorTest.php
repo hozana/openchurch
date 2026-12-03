@@ -19,6 +19,8 @@ use App\Field\Domain\Model\Field;
 use App\FieldHolder\Community\Domain\Enum\CommunityType;
 use App\FieldHolder\Community\Domain\Model\Community;
 use App\FieldHolder\Community\Domain\Service\SearchHelperInterface;
+use App\FieldHolder\Place\Domain\Enum\PlaceDeletionReason;
+use App\FieldHolder\Place\Domain\Enum\PlaceState;
 use App\FieldHolder\Place\Domain\Enum\PlaceType;
 use App\FieldHolder\Place\Domain\Model\Place;
 use App\Shared\Domain\Enum\SearchIndex;
@@ -27,6 +29,7 @@ use App\Tests\Agent\DummyFactory\DummyAgentFactory;
 use App\Tests\Field\DummyFactory\DummyFieldFactory;
 use App\Tests\FieldHolder\Community\DummyFactory\DummyCommunityFactory;
 use App\Tests\FieldHolder\Place\DummyFactory\DummyPlaceFactory;
+use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -298,6 +301,85 @@ final class PlaceFieldsEditorTest extends KernelTestCase
         $this->expectException(LogicException::class);
 
         $this->editor->apply($this->place, $this->adminUser, [new AdminFieldInput(FieldCommunity::CONTACT_CITY, 'Lyon')]);
+    }
+
+    public function testADeletedPlaceKeepsItsValues(): void
+    {
+        $this->editor->apply($this->place, $this->adminUser, [new AdminFieldInput(FieldPlace::CITY, 'Lyon')]);
+
+        $this->editor->delete($this->reload($this->place), $this->adminUser, PlaceDeletionReason::DESECRATED, 'Arrêté de désaffectation');
+
+        $place = $this->reload($this->place);
+        self::assertTrue($place->isDeleted());
+        $state = $place->getFieldByNameAndAgent(FieldPlace::STATE, $this->adminUser->agent);
+        self::assertSame(PlaceState::DELETED->value, $state?->getValue());
+        self::assertSame(FieldEngine::HUMAN, $state->engine);
+        self::assertSame(FieldReliability::HIGH, $state->reliability);
+        $reason = $place->getFieldByNameAndAgent(FieldPlace::DELETION_REASON, $this->adminUser->agent);
+        self::assertSame(PlaceDeletionReason::DESECRATED->value, $reason?->getValue());
+        self::assertSame('Arrêté de désaffectation', $reason->explanation);
+        self::assertSame('Lyon', $this->adminValue($place, FieldPlace::CITY), 'The other values are kept');
+        self::assertSame(['lat' => 45.757, 'lon' => 4.827], $place->location());
+    }
+
+    public function testADeletedPlaceCannotBeDeletedAgain(): void
+    {
+        $place = DummyPlaceFactory::scraped($this->scraper, 'Chapelle détruite', [
+            FieldPlace::STATE->value => PlaceState::DELETED->value,
+            FieldPlace::DELETION_REASON->value => PlaceDeletionReason::DESTROYED->value,
+        ]);
+
+        try {
+            $this->editor->delete($place, $this->adminUser, PlaceDeletionReason::DUPLICATE, null);
+            self::fail('The place is already deleted');
+        } catch (FieldsRejectedException $e) {
+            self::assertSame(['Cette église est déjà supprimée.'], $e->errors);
+        }
+
+        self::assertNull($this->reload($place)->getFieldByNameAndAgent(FieldPlace::STATE, $this->adminUser->agent));
+    }
+
+    /**
+     * The admin agent already deletes the place, but another agent's more recent value is retained: a deletion, even
+     * with another reason, wouldn't delete it.
+     *
+     * @dataProvider reasons
+     */
+    public function testADeletionWhichLeavesThePlaceActiveIsRejected(PlaceDeletionReason $reason): void
+    {
+        $otherHuman = DummyAgentFactory::createOne(['name' => 'diocèse']);
+        $humanField = static fn (Agent $agent, FieldPlace $name, string $value, string $date): Field => DummyFieldFactory::createOne([
+            'name' => $name->value,
+            'stringVal' => $value,
+            'agent' => $agent,
+            'engine' => FieldEngine::HUMAN,
+            'reliability' => FieldReliability::HIGH,
+            'createdAt' => new DateTimeImmutable($date),
+        ]);
+        $place = DummyPlaceFactory::createOne(['fields' => [
+            $humanField($this->adminUser->agent, FieldPlace::STATE, PlaceState::DELETED->value, '2025-01-01'),
+            $humanField($this->adminUser->agent, FieldPlace::DELETION_REASON, PlaceDeletionReason::GARBAGE->value, '2025-01-01'),
+            $humanField($otherHuman, FieldPlace::STATE, PlaceState::ACTIVE->value, '2026-01-01'),
+        ]]);
+        self::assertFalse($place->isDeleted());
+
+        try {
+            $this->editor->delete($place, $this->adminUser, $reason, null);
+            self::fail('The place stays active');
+        } catch (FieldsRejectedException $e) {
+            self::assertSame(['La suppression admin existe déjà, mais un autre agent donne cette église comme active, plus récemment.'], $e->errors);
+        }
+
+        self::assertSame(PlaceDeletionReason::GARBAGE->value, $this->adminValue($this->reload($place), FieldPlace::DELETION_REASON), 'Nothing is written');
+    }
+
+    /**
+     * @return iterable<string, array{PlaceDeletionReason}>
+     */
+    public static function reasons(): iterable
+    {
+        yield 'the same reason' => [PlaceDeletionReason::GARBAGE];
+        yield 'another reason' => [PlaceDeletionReason::DUPLICATE];
     }
 
     private function adminValue(Place $place, FieldPlace $name): mixed
