@@ -12,8 +12,11 @@ use App\Admin\Application\NearbyPlacesSearch;
 use App\Admin\Application\PlaceFieldsEditor;
 use App\Admin\Application\PlaceFieldsOverview;
 use App\Admin\Application\PlaceLabeler;
+use App\Admin\Domain\Exception\AddressesUnavailableException;
 use App\Admin\Domain\Exception\CommunesUnavailableException;
+use App\Admin\Domain\Model\Address;
 use App\Admin\Domain\Model\Commune;
+use App\Admin\Domain\Service\AddressSearchInterface;
 use App\Admin\Domain\Service\CommuneLoaderInterface;
 use App\Admin\Infrastructure\Symfony\Form\PlaceDeletionType;
 use App\Admin\Infrastructure\Symfony\Form\PlaceFieldsType;
@@ -48,6 +51,7 @@ final class PlaceController extends AbstractController
 
     public function __construct(
         private readonly CommuneLoaderInterface $communeLoader,
+        private readonly AddressSearchInterface $addressSearch,
         private readonly NearbyPlacesSearch $nearbyPlacesSearch,
         private readonly PlaceRepositoryInterface $placeRepo,
         private readonly PlaceFieldsOverview $fieldsOverview,
@@ -228,6 +232,37 @@ final class PlaceController extends AbstractController
             'results' => array_map(
                 static fn (Commune $commune): array => ['entityId' => $commune->code, 'entityAsString' => $commune->label()],
                 $communes,
+            ),
+            'next_page' => null,
+        ]);
+    }
+
+    /**
+     * Autocomplete endpoint, as the communes one: the id of a result holds the values it fills in the form.
+     */
+    #[AdminRoute('/search-addresses', name: 'search_addresses', options: ['methods' => ['GET']])]
+    public function searchAddresses(#[MapQueryParameter] string $query = ''): JsonResponse
+    {
+        try {
+            $addresses = $this->addressSearch->search($query, self::AUTOCOMPLETE_SIZE);
+        } catch (AddressesUnavailableException) {
+            return new JsonResponse(['results' => [], 'next_page' => null], Response::HTTP_SERVICE_UNAVAILABLE);
+        }
+
+        return new JsonResponse([
+            'results' => array_map(
+                static fn (Address $address): array => [
+                    'entityId' => json_encode([
+                        FieldPlace::LATITUDE->value => $address->latitude,
+                        FieldPlace::LONGITUDE->value => $address->longitude,
+                        ...null === $address->street ? [] : [FieldPlace::ADDRESS->value => $address->street],
+                        FieldPlace::ZIPCODE->value => $address->zipcode,
+                        FieldPlace::CITY->value => $address->city,
+                        FieldPlace::COUNTRY_CODE->value => 'FR',
+                    ], JSON_THROW_ON_ERROR),
+                    'entityAsString' => $address->label,
+                ],
+                $addresses,
             ),
             'next_page' => null,
         ]);

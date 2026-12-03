@@ -61,6 +61,8 @@ services:
     class: App\FieldHolder\Community\Infrastructure\File\FileCityLoader
   App\Admin\Domain\Service\CommuneLoaderInterface:
     class: App\Admin\Infrastructure\Http\GeoApiCommuneLoader
+  App\Admin\Domain\Service\AddressSearchInterface:
+    class: App\Admin\Infrastructure\Http\IgnAddressSearch
 
   App\FieldHolder\Community\Infrastructure\ElasticSearch\OfficialElasticSearchHelper:
     arguments:
