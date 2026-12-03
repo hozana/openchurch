@@ -6,6 +6,8 @@ namespace App\Tests\FieldHolder\Community\Integration;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\FieldHolder\Community\Domain\Repository\CommunityRepositoryInterface;
+use App\FieldHolder\Community\Domain\Service\NearbyParish;
+use App\FieldHolder\Community\Domain\Service\NearbyPlace;
 use App\FieldHolder\Community\Infrastructure\ElasticSearch\BulkIndexException;
 use App\FieldHolder\Community\Infrastructure\ElasticSearch\OfficialElasticSearchHelper;
 use App\FieldHolder\Community\Infrastructure\ElasticSearch\OfficialElasticSearchService;
@@ -34,6 +36,9 @@ final class OfficialElasticSearchServiceTest extends ApiTestCase
         $this->elasticHelper->deleteIndex(SearchIndex::PARISH);
         $this->elasticHelper->createIndex(SearchIndex::PARISH);
         $this->elasticHelper->putMapping(SearchIndex::PARISH);
+        $this->elasticHelper->deleteIndex(SearchIndex::PLACE);
+        $this->elasticHelper->createIndex(SearchIndex::PLACE);
+        $this->elasticHelper->putMapping(SearchIndex::PLACE);
     }
 
     public function testSimpleDioceseQuery(): void
@@ -495,5 +500,67 @@ final class OfficialElasticSearchServiceTest extends ApiTestCase
             ],
             $this->elasticService->searchDioceseIds('', 6, 0)
         );
+    }
+
+    public function testSearchNearbyParishes(): void
+    {
+        $this->indexPlaces([
+            ['a', ['parish-b'], 45.7608, 4.8272],
+            ['b', ['parish-b'], 45.7570, 4.8270],
+            ['c', ['parish-a'], 45.7623, 4.8225],
+            ['d', [], 45.7578, 4.8320],
+            // Out of the radius
+            ['e', ['parish-c'], 48.8530, 2.3499],
+        ]);
+
+        $parishes = $this->elasticService->searchNearbyParishes(45.7578, 4.8320, 10, 10);
+
+        // The nearest place of each parish makes its distance
+        self::assertSame(['parish-b', 'parish-a'], array_map(static fn (NearbyParish $parish): string => $parish->id, $parishes));
+        self::assertEqualsWithDelta(0.398, $parishes[0]->distance, 0.002);
+        self::assertEqualsWithDelta(0.891, $parishes[1]->distance, 0.002);
+    }
+
+    public function testSearchNearbyParishesOrdersTheTiesAndKeepsTheLimit(): void
+    {
+        $this->indexPlaces([['a', ['parish-c', 'parish-a', 'parish-b'], 45.76, 4.83]]);
+
+        $parishes = $this->elasticService->searchNearbyParishes(45.7578, 4.8320, 10, 2);
+
+        self::assertSame(['parish-a', 'parish-b'], array_map(static fn (NearbyParish $parish): string => $parish->id, $parishes));
+    }
+
+    public function testSearchNearbyPlaces(): void
+    {
+        $this->indexPlaces([
+            ['cathedral', ['parish-b'], 45.7608, 4.8272],
+            ['saint-georges', ['parish-b', 'parish-a'], 45.7570, 4.8270],
+            ['hotel-dieu', [], 45.7578, 4.8360],
+            // About 7.9 km away
+            ['venissieux', ['parish-c'], 45.6975, 4.8867],
+        ]);
+
+        $places = $this->elasticService->searchNearbyPlaces(45.7578, 4.8320, 5, 100);
+
+        self::assertSame(
+            [['hotel-dieu', []], ['saint-georges', ['parish-a', 'parish-b']], ['cathedral', ['parish-b']]],
+            array_map(static fn (NearbyPlace $place): array => [$place->placeId, $place->parishIds], $places),
+        );
+        self::assertEqualsWithDelta(0.311, $places[0]->distance, 0.002);
+        self::assertCount(2, $this->elasticService->searchNearbyPlaces(45.7578, 4.8320, 5, 2));
+    }
+
+    /**
+     * @param list<array{string, list<string>, float, float}> $places ids, parish ids and positions
+     */
+    private function indexPlaces(array $places): void
+    {
+        $ids = $bodies = [];
+        foreach ($places as [$placeId, $parishIds, $latitude, $longitude]) {
+            $ids[] = $placeId;
+            $bodies[] = ['placeId' => $placeId, 'parishIds' => $parishIds, 'location' => ['lat' => $latitude, 'lon' => $longitude]];
+        }
+        $this->elasticHelper->bulkIndex(SearchIndex::PLACE, $ids, $bodies);
+        $this->elasticHelper->refresh(SearchIndex::PLACE);
     }
 }

@@ -5,6 +5,8 @@ namespace App\FieldHolder\Community\Infrastructure\ElasticSearch;
 use App\FieldHolder\Community\Domain\Enum\CommunityState;
 use App\FieldHolder\Community\Domain\Model\Community;
 use App\FieldHolder\Community\Domain\Repository\CommunityRepositoryInterface;
+use App\FieldHolder\Community\Domain\Service\NearbyParish;
+use App\FieldHolder\Community\Domain\Service\NearbyPlace;
 use App\FieldHolder\Community\Domain\Service\SearchHelperInterface;
 use App\FieldHolder\Community\Domain\Service\SearchResult;
 use App\FieldHolder\Community\Domain\Service\SearchServiceInterface;
@@ -280,6 +282,52 @@ class OfficialElasticSearchService implements SearchServiceInterface
         ];
     }
 
+    public function searchNearbyParishes(float $latitude, float $longitude, float $radius, int $limit): array
+    {
+        $point = ['lat' => $latitude, 'lon' => $longitude];
+        /** @var array{aggregations: array{parishes: array{buckets: list<array{key: string, distance: array{value: float}}>}}} $results */
+        $results = $this->elasticSearchHelper->search(SearchIndex::PLACE, [
+            'query' => self::nearbyPlacesQuery($point, $radius),
+            'size' => 0,
+            'aggs' => ['parishes' => [
+                // The distance of a parish is the one of its nearest place: the id makes the order of the ties stable
+                'terms' => ['field' => 'parishIds', 'size' => $limit, 'order' => [['distance' => 'asc'], ['_key' => 'asc']]],
+                'aggs' => ['distance' => ['min' => ['script' => [
+                    'source' => "doc['location'].arcDistance(params.lat, params.lon)",
+                    'params' => $point,
+                ]]]],
+            ]],
+        ]);
+
+        // arcDistance is in m
+        return array_map(
+            static fn (array $parish): NearbyParish => new NearbyParish($parish['key'], $parish['distance']['value'] / 1000),
+            $results['aggregations']['parishes']['buckets'],
+        );
+    }
+
+    public function searchNearbyPlaces(float $latitude, float $longitude, float $radius, int $limit): array
+    {
+        $point = ['lat' => $latitude, 'lon' => $longitude];
+        /** @var array{hits: array{hits: list<array{fields: array{placeId: list<string>, parishIds?: list<string>}, sort: array{float}}>}} $results */
+        $results = $this->elasticSearchHelper->search(SearchIndex::PLACE, [
+            'query' => self::nearbyPlacesQuery($point, $radius),
+            // The id makes the order of the ties stable
+            'sort' => [
+                ['_geo_distance' => ['location' => $point, 'order' => 'asc', 'unit' => 'km']],
+                ['placeId' => ['order' => 'asc']],
+            ],
+            'docvalue_fields' => ['placeId', 'parishIds'],
+            'size' => $limit,
+            '_source' => false,
+        ]);
+
+        return array_map(
+            static fn (array $hit): NearbyPlace => new NearbyPlace($hit['fields']['placeId'][0], $hit['fields']['parishIds'] ?? [], $hit['sort'][0]),
+            $results['hits']['hits'],
+        );
+    }
+
     public function findParish(string $id): ?Community
     {
         $document = $this->elasticSearchHelper->getDocument(SearchIndex::PARISH, $id);
@@ -327,5 +375,16 @@ class OfficialElasticSearchService implements SearchServiceInterface
         $results = $this->elasticSearchHelper->all(SearchIndex::DIOCESE, $offset ?? 0, $limit ?? 100);
 
         return $this->extractHitIds($results);
+    }
+
+    /**
+     * @param array{lat: float, lon: float} $point
+     *
+     * @return array<string, mixed>
+     */
+    private static function nearbyPlacesQuery(array $point, float $radius): array
+    {
+        // In m: a float in km could be formatted as "1.0E-5km"
+        return ['bool' => ['filter' => [['geo_distance' => ['distance' => $radius * 1000, 'location' => $point]]]]];
     }
 }
