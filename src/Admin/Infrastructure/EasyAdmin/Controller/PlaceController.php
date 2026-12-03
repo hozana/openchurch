@@ -15,9 +15,11 @@ use App\Admin\Application\PlaceLabeler;
 use App\Admin\Domain\Exception\CommunesUnavailableException;
 use App\Admin\Domain\Model\Commune;
 use App\Admin\Domain\Service\CommuneDirectoryInterface;
+use App\Admin\Infrastructure\Symfony\Form\PlaceDeletionType;
 use App\Admin\Infrastructure\Symfony\Form\PlaceFieldsType;
 use App\Field\Domain\Enum\FieldPlace;
 use App\FieldHolder\Community\Application\NearbyParishSearch;
+use App\FieldHolder\Place\Domain\Enum\PlaceDeletionReason;
 use App\FieldHolder\Place\Domain\Model\Place;
 use App\FieldHolder\Place\Domain\Repository\PlaceRepositoryInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
@@ -41,6 +43,8 @@ final class PlaceController extends AbstractController
     use AdminFieldsControllerTrait;
 
     private const string RESET_CSRF_TOKEN_ID = 'admin-reset-place-field';
+
+    private const string RESTORE_CSRF_TOKEN_ID = 'admin-restore-place';
 
     private const int AUTOCOMPLETE_SIZE = 20;
 
@@ -132,23 +136,67 @@ final class PlaceController extends AbstractController
                 return $this->redirectToRoute('admin_place_edit', ['id' => $id] + self::listState($request));
             } catch (FieldsRejectedException $e) {
                 self::addRejectionErrors($form, $e);
+
                 // The rejected changes were discarded: display the stored values next to the submitted ones
-                $place = $this->findPlace($id);
-                $fields = $this->fieldsOverview->build($place, $this->adminUser()->agent);
+                return $this->renderEdit($request, $this->findPlace($id), fieldsForm: $form);
             }
         }
 
-        return $this->render('@admin/place/edit.html.twig', [
-            'place' => $place,
-            'placeName' => PlaceLabeler::name($place),
-            'typeLabel' => PlaceLabeler::typeLabel($place),
-            'location' => $place->location(),
-            'isDeleted' => $place->isDeleted(),
-            'fields' => $fields,
-            'form' => $form->createView(),
-            'listState' => self::listState($request),
-            'resetCsrfTokenId' => self::RESET_CSRF_TOKEN_ID,
-        ], self::formResponse($form));
+        return $this->renderEdit($request, $place, $fields, $form);
+    }
+
+    /**
+     * Soft deletion, on behalf of the admin agent: the reason is mandatory.
+     */
+    #[AdminRoute('/{id}/delete', name: 'delete', options: ['methods' => ['POST'], 'requirements' => ['id' => Requirement::UUID]])]
+    public function delete(Request $request, string $id): Response
+    {
+        $place = $this->findPlace($id);
+        $form = $this->createDeletionForm($place, $request);
+        $form->handleRequest($request);
+
+        if ($form->isSubmitted() && $form->isValid()) {
+            $reason = $form->get('reason')->getData();
+            $explanation = $form->get('explanation')->getData();
+            try {
+                $this->fieldsEditor->delete(
+                    $place,
+                    $this->adminUser(),
+                    $reason instanceof PlaceDeletionReason ? $reason : throw new LogicException('The form requires a reason.'),
+                    is_string($explanation) && '' !== $explanation ? $explanation : null,
+                );
+                $this->flash('success', 'Le lieu a été supprimé.');
+
+                return $this->redirectToRoute('admin_place_edit', ['id' => $id] + self::listState($request));
+            } catch (FieldsRejectedException $e) {
+                self::addRejectionErrors($form, $e);
+                $place = $this->findPlace($id);
+            }
+        }
+
+        return $this->renderEdit($request, $place, deletionForm: $form);
+    }
+
+    #[AdminRoute('/{id}/restore', name: 'restore', options: ['methods' => ['POST'], 'requirements' => ['id' => Requirement::UUID]])]
+    public function restore(Request $request, string $id): Response
+    {
+        if (!$this->isCsrfTokenValid(self::RESTORE_CSRF_TOKEN_ID, $request->request->getString('_token'))) {
+            throw $this->createAccessDeniedException('Invalid CSRF token.');
+        }
+
+        $place = $this->findPlace($id);
+        try {
+            $this->fieldsEditor->restore($place, $this->adminUser());
+            if ($place->isDeleted()) {
+                $this->flash('warning', 'La suppression admin est retirée, mais un autre agent donne toujours ce lieu comme supprimé.');
+            } else {
+                $this->flash('success', 'Le lieu a été restauré.');
+            }
+        } catch (FieldsRejectedException $e) {
+            $this->flash('danger', implode(' ', $e->errors));
+        }
+
+        return $this->redirectToRoute('admin_place_edit', ['id' => $id] + self::listState($request));
     }
 
     /**
@@ -205,6 +253,51 @@ final class PlaceController extends AbstractController
                 $communes,
             ),
             'next_page' => null,
+        ]);
+    }
+
+    /**
+     * The edit page, whose forms are the given ones or new ones: a rejected form displays its errors.
+     *
+     * @param list<FieldOverview>|null $fields the overview of the fields, built again if not given
+     */
+    private function renderEdit(Request $request, Place $place, ?array $fields = null, ?FormInterface $fieldsForm = null, ?FormInterface $deletionForm = null): Response
+    {
+        $agent = $this->adminUser()->agent;
+        $fields ??= $this->fieldsOverview->build($place, $agent);
+        $fieldsForm ??= $this->createFieldsForm(self::placeFormData($place, $fields));
+        // A deleted place can only be restored
+        $deletionForm ??= $place->isDeleted() ? null : $this->createDeletionForm($place, $request);
+        $deletionReason = $place->getMostTrustableFieldByName(FieldPlace::DELETION_REASON);
+        $reasonValue = $deletionReason?->getValue();
+
+        $response = self::formResponse($fieldsForm);
+        if ($deletionForm?->isSubmitted() && !$deletionForm->isValid()) {
+            $response->setStatusCode(Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        return $this->render('@admin/place/edit.html.twig', [
+            'place' => $place,
+            'placeName' => PlaceLabeler::name($place),
+            'typeLabel' => PlaceLabeler::typeLabel($place),
+            'location' => $place->location(),
+            'isDeleted' => $place->isDeleted(),
+            'deletionReason' => is_string($reasonValue) ? AdminPlaceFields::choiceLabels(FieldPlace::DELETION_REASON)[$reasonValue] ?? $reasonValue : null,
+            'deletionExplanation' => $deletionReason?->explanation,
+            'canRestore' => $place->isDeletedBy($agent),
+            'fields' => $fields,
+            'form' => $fieldsForm->createView(),
+            'deletionForm' => $deletionForm?->createView(),
+            'listState' => self::listState($request),
+            'resetCsrfTokenId' => self::RESET_CSRF_TOKEN_ID,
+            'restoreCsrfTokenId' => self::RESTORE_CSRF_TOKEN_ID,
+        ], $response);
+    }
+
+    private function createDeletionForm(Place $place, Request $request): FormInterface
+    {
+        return $this->createForm(PlaceDeletionType::class, null, [
+            'action' => $this->generateUrl('admin_place_delete', ['id' => $place->id?->toRfc4122()] + self::listState($request)),
         ]);
     }
 

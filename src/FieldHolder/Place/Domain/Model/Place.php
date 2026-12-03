@@ -2,6 +2,7 @@
 
 namespace App\FieldHolder\Place\Domain\Model;
 
+use App\Agent\Domain\Model\Agent;
 use App\Field\Domain\Enum\FieldPlace;
 use App\Field\Domain\Model\Field;
 use App\FieldHolder\Community\Domain\Model\Community;
@@ -220,6 +221,14 @@ class Place extends FieldHolder
     public function isDeleted(): bool
     {
         return PlaceState::DELETED->value === $this->getMostTrustableFieldByName(FieldPlace::STATE)?->getValue();
+    }
+
+    /**
+     * Whether $agent gives the deleted state, retained or not.
+     */
+    public function isDeletedBy(Agent $agent): bool
+    {
+        return PlaceState::DELETED->value === $this->getFieldByNameAndAgent(FieldPlace::STATE, $agent)?->getValue();
     }
 
     public function addField(Field $field): static

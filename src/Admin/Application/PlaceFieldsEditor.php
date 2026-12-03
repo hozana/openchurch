@@ -9,6 +9,8 @@ use App\Agent\Domain\Model\Agent;
 use App\Field\Domain\Enum\FieldPlace;
 use App\Field\Domain\Model\Field;
 use App\FieldHolder\Community\Domain\Model\Community;
+use App\FieldHolder\Place\Domain\Enum\PlaceDeletionReason;
+use App\FieldHolder\Place\Domain\Enum\PlaceState;
 use App\FieldHolder\Place\Domain\Model\Place;
 use App\FieldHolder\Place\Domain\Repository\PlaceRepositoryInterface;
 use LogicException;
@@ -60,6 +62,63 @@ final readonly class PlaceFieldsEditor
         $inputs = self::withoutUnchangedParishChurch($place, $agent, $inputs);
         $this->ensureApplicable($place, $agent, $inputs);
 
+        return $this->applyInputs($place, $agent, $inputs);
+    }
+
+    /**
+     * Deletes the place on behalf of the admin agent: it leaves the API and the search of nearby parishes. Its other
+     * values are kept, and the synchro, which finds it by its Wikidata id, updates it without bringing it back: a
+     * human value of the highest reliability wins over the ones of the scrapers.
+     *
+     * @throws FieldsRejectedException
+     */
+    public function delete(Place $place, AdminUser $adminUser, PlaceDeletionReason $reason, ?string $explanation): void
+    {
+        if ($place->isDeleted()) {
+            throw new FieldsRejectedException(['Ce lieu est déjà supprimé.']);
+        }
+
+        $changes = $this->applyInputs($place, $adminUser->agent, [
+            new AdminFieldInput(FieldPlace::STATE, PlaceState::DELETED->value),
+            new AdminFieldInput(FieldPlace::DELETION_REASON, $reason->value, $explanation),
+        ]);
+        if (0 === $changes) {
+            // The admin agent already deletes it, but a more recent human value of another agent is retained
+            throw new FieldsRejectedException(['La suppression admin existe déjà, mais un autre agent donne ce lieu comme actif, plus récemment.']);
+        }
+    }
+
+    /**
+     * Withdraws the deletion of the admin agent. The place stays deleted if another agent deletes it as well.
+     *
+     * @throws FieldsRejectedException
+     */
+    public function restore(Place $place, AdminUser $adminUser): void
+    {
+        if (!$place->isDeletedBy($adminUser->agent)) {
+            throw new FieldsRejectedException(["Ce lieu n'a pas été supprimé depuis l'admin."]);
+        }
+
+        try {
+            $this->applyInputs($place, $adminUser->agent, [
+                new AdminFieldInput(FieldPlace::STATE, null),
+                new AdminFieldInput(FieldPlace::DELETION_REASON, null),
+            ]);
+        } catch (FieldsRejectedException $e) {
+            // The place would be a second parish church: the box can also be unchecked on it, while it is deleted
+            throw new FieldsRejectedException([...$e->errors, sprintf('Ou décochez « %s » sur ce lieu avant de le restaurer.', AdminPlaceFields::label(FieldPlace::IS_PARISH_CHURCH))]);
+        }
+    }
+
+    /**
+     * @param list<AdminFieldInput> $inputs
+     *
+     * @return int the number of changed fields
+     *
+     * @throws FieldsRejectedException
+     */
+    private function applyInputs(Place $place, Agent $agent, array $inputs): int
+    {
         $initialViolations = $this->writer->violationMessages($place);
         // Before prepareChanges(), which already removes the admin values set to null
         $initialConsistency = self::consistency($place);

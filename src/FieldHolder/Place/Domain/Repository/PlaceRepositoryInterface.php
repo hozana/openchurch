@@ -29,6 +29,12 @@ interface PlaceRepositoryInterface extends RepositoryInterface
 
     public function sortById(): static;
 
+    /**
+     * Leaves out the places some agent deletes, as the communities of the API are: whatever agent, unlike
+     * Place::isDeleted(), which reads the retained value.
+     */
+    public function withActive(): static;
+
     // The filters below are optional: a null value leaves the query unchanged.
 
     public function withWikidataId(?int $value): static;
