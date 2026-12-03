@@ -72,7 +72,7 @@ final readonly class ParishReplacements
         $errors = [];
         $label = AdminCommunityFields::label(FieldCommunity::REPLACES);
         foreach ($this->communityLabeler->load($plan->designated) as $community) {
-            if (self::isDeleted($community)) {
+            if ($community->isDeleted()) {
                 $errors[] = sprintf('« %s » : « %s » est déjà supprimée.', $label, CommunityLabeler::label($community));
 
                 continue;
@@ -97,12 +97,12 @@ final readonly class ParishReplacements
      * Writes the designated parishes as dissolved, and removes what a former replacement wrote on the released ones.
      * To call once the inputs are applied, so that the name of the replacing parish is the new one.
      *
-     * @throws CommunityFieldsRejectedException
+     * @throws FieldsRejectedException
      */
     public function apply(Community $parish, Agent $agent, ParishReplacementPlan $plan): void
     {
-        if ([] !== $plan->designated && self::isDeleted($parish)) {
-            throw new CommunityFieldsRejectedException([sprintf("« %s » : une paroisse supprimée ne peut pas en remplacer d'autres.", AdminCommunityFields::label(FieldCommunity::REPLACES))]);
+        if ([] !== $plan->designated && $parish->isDeleted()) {
+            throw new FieldsRejectedException([sprintf("« %s » : une paroisse supprimée ne peut pas en remplacer d'autres.", AdminCommunityFields::label(FieldCommunity::REPLACES))]);
         }
 
         foreach ($this->communityLabeler->load([...$plan->designated, ...$plan->released]) as $replaced) {
@@ -153,10 +153,5 @@ final readonly class ParishReplacements
     private static function isGivenByHand(?Field $field): bool
     {
         return $field instanceof Field && self::SOURCE !== $field->source;
-    }
-
-    private static function isDeleted(Community $community): bool
-    {
-        return CommunityState::DELETED->value === $community->getMostTrustableFieldByName(FieldCommunity::STATE)?->getValue();
     }
 }
