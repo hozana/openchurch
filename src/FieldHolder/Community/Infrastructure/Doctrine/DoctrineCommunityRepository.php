@@ -64,6 +64,14 @@ final class DoctrineCommunityRepository extends DoctrineRepository implements Co
             });
     }
 
+    public function ids(): array
+    {
+        /** @var list<string> $ids */
+        $ids = $this->query()->select('community.id')->resetDQLPart('orderBy')->getQuery()->getSingleColumnResult();
+
+        return array_map(Uuid::fromBinary(...), $ids);
+    }
+
     public function withType(?string $value): static
     {
         if (!$value) {

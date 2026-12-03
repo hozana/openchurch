@@ -20,6 +20,11 @@ interface CommunityRepositoryInterface extends RepositoryInterface
      */
     public function ofIds(?array $ids): static;
 
+    /**
+     * @return list<Uuid>
+     */
+    public function ids(): array;
+
     public function addSelectField(): static;
 
     public function add(Community $community): void;
