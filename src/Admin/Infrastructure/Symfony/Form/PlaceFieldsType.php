@@ -17,9 +17,9 @@ use Symfony\Component\Form\FormBuilderInterface;
 
 final class PlaceFieldsType extends AdminFieldsType
 {
-    private const string PARISHES_HELP = 'Vider la liste retire la valeur admin : le lieu reprend alors les paroisses données par les autres agents.';
+    private const string PARISHES_HELP = "Vider la liste retire la valeur admin : l'église reprend alors les paroisses données par les autres agents.";
 
-    private const string POSITION_HELP = "En degrés décimaux. Sur OpenStreetMap, un clic droit sur le lieu puis « Afficher l'adresse » donne ses coordonnées.";
+    private const string POSITION_HELP = "En degrés décimaux. Sur OpenStreetMap, un clic droit sur l'église puis « Afficher l'adresse » donne ses coordonnées.";
 
     protected function editableFields(): array
     {
@@ -33,7 +33,7 @@ final class PlaceFieldsType extends AdminFieldsType
 
     protected function requiredNameMessage(): string
     {
-        return 'Ce champ est obligatoire pour créer un lieu.';
+        return 'Ce champ est obligatoire pour créer une église.';
     }
 
     protected function relation(string $name, array $options): ?array

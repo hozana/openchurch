@@ -77,7 +77,7 @@ final readonly class PlaceFieldsEditor
     public function delete(Place $place, AdminUser $adminUser, PlaceDeletionReason $reason, ?string $explanation): void
     {
         if ($place->isDeleted()) {
-            throw new FieldsRejectedException(['Ce lieu est déjà supprimé.']);
+            throw new FieldsRejectedException(['Cette église est déjà supprimée.']);
         }
 
         $agent = $adminUser->agent;
@@ -89,7 +89,7 @@ final readonly class PlaceFieldsEditor
         $this->writer->write($place, $agent, $payloads, $initialViolations, static function () use ($place): void {
             // The admin agent already deletes it, but another agent's more recent value is retained
             if (!$place->isDeleted()) {
-                throw new FieldsRejectedException(['La suppression admin existe déjà, mais un autre agent donne ce lieu comme actif, plus récemment.']);
+                throw new FieldsRejectedException(['La suppression admin existe déjà, mais un autre agent donne cette église comme active, plus récemment.']);
             }
         });
     }
@@ -140,7 +140,7 @@ final readonly class PlaceFieldsEditor
             }
         }
 
-        return [sprintf('« %s » : obligatoire pour créer un lieu.', AdminPlaceFields::label(FieldPlace::NAME))];
+        return [sprintf('« %s » : obligatoire pour créer une église.', AdminPlaceFields::label(FieldPlace::NAME))];
     }
 
     /**

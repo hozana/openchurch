@@ -210,7 +210,7 @@ final class AdminPlaceEditTest extends WebTestCase
         $crawler = $this->client->click($crawler->selectLink('Créer un lieu')->link());
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('h1', 'Nouveau lieu');
+        self::assertSelectorTextContains('h1', 'Nouvelle église');
         self::assertSame('/admin/places?commune=69123', $crawler->selectLink('Retour à la liste')->attr('href'));
         self::assertCount(1, $crawler->filter('legend.required'), 'Only the name is marked as required');
         self::assertSelectorTextContains('legend.required', 'Nom');
@@ -236,7 +236,7 @@ final class AdminPlaceEditTest extends WebTestCase
         self::assertMatchesRegularExpression('#^/admin/places/[0-9a-f-]{36}/edit\?commune=69123$#', $location);
 
         $crawler = $this->client->followRedirect();
-        self::assertSelectorTextContains('.alert-success', 'Le lieu a été créé.');
+        self::assertSelectorTextContains('.alert-success', "L'église a été créée.");
         self::assertSelectorTextContains('h1', 'Chapelle de l’Hôtel-Dieu');
         self::assertSelectorTextContains('tr[data-field="parentCommunities"]', 'Paroisse Saint-Jean');
         self::assertSelectorTextContains('tr[data-field="isParishChurch"]', 'oui');
@@ -257,7 +257,7 @@ final class AdminPlaceEditTest extends WebTestCase
         $this->client->submit($form);
 
         self::assertResponseStatusCodeSame(422);
-        self::assertSelectorTextContains('#place_fields_name', 'Ce champ est obligatoire pour créer un lieu.');
+        self::assertSelectorTextContains('#place_fields_name', 'Ce champ est obligatoire pour créer une église.');
         self::assertInputValueSame('place_fields[city][value]', 'Lyon', 'The input of the admin is kept');
         self::assertSame($places, $this->placeCount());
     }

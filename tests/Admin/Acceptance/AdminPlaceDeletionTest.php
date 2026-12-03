@@ -86,7 +86,7 @@ final class AdminPlaceDeletionTest extends WebTestCase
         self::assertResponseRedirects($editUrl, message: 'The search is kept');
 
         $this->client->followRedirect();
-        self::assertSelectorTextContains('.alert-success', 'Le lieu a été supprimé.');
+        self::assertSelectorTextContains('.alert-success', "L'église a été supprimée.");
         self::assertSelectorTextContains('.alert.deleted .deletion-reason', 'Détruit');
         self::assertSelectorTextContains('.alert.deleted', 'Incendie de 2024');
         self::assertSelectorNotExists('#place-deletion-form');
@@ -148,7 +148,7 @@ final class AdminPlaceDeletionTest extends WebTestCase
         $this->client->request('POST', "/admin/places/{$deleted->id}/delete", ['place_deletion' => ['reason' => 'duplicate', '_token' => $token]]);
 
         self::assertResponseStatusCodeSame(422);
-        self::assertSelectorTextContains('#place-deletion-form', 'Ce lieu est déjà supprimé.');
+        self::assertSelectorTextContains('#place-deletion-form', 'Cette église est déjà supprimée.');
         self::assertNull($this->reloadedPlace($deleted)->getFieldByNameAndAgent(FieldPlace::STATE, $this->adminUser->agent));
     }
 

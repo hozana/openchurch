@@ -333,7 +333,7 @@ final class PlaceFieldsEditorTest extends KernelTestCase
             $this->editor->delete($place, $this->adminUser, PlaceDeletionReason::DUPLICATE, null);
             self::fail('The place is already deleted');
         } catch (FieldsRejectedException $e) {
-            self::assertSame(['Ce lieu est déjà supprimé.'], $e->errors);
+            self::assertSame(['Cette église est déjà supprimée.'], $e->errors);
         }
 
         self::assertNull($this->reload($place)->getFieldByNameAndAgent(FieldPlace::STATE, $this->adminUser->agent));
@@ -367,7 +367,7 @@ final class PlaceFieldsEditorTest extends KernelTestCase
             $this->editor->delete($place, $this->adminUser, $reason, null);
             self::fail('The place stays active');
         } catch (FieldsRejectedException $e) {
-            self::assertSame(['La suppression admin existe déjà, mais un autre agent donne ce lieu comme actif, plus récemment.'], $e->errors);
+            self::assertSame(['La suppression admin existe déjà, mais un autre agent donne cette église comme active, plus récemment.'], $e->errors);
         }
 
         self::assertSame(PlaceDeletionReason::GARBAGE->value, $this->adminValue($this->reload($place), FieldPlace::DELETION_REASON), 'Nothing is written');

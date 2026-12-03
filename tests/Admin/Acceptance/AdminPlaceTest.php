@@ -66,10 +66,10 @@ final class AdminPlaceTest extends WebTestCase
         $this->client->loginUser($this->adminUser, 'admin');
         $crawler = $this->client->request('GET', '/admin/parishes');
 
-        $crawler = $this->client->click($crawler->selectLink('Lieux de culte')->link());
+        $crawler = $this->client->click($crawler->selectLink('Églises')->link());
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('h1', 'Lieux de culte');
+        self::assertSelectorTextContains('h1', 'Églises');
         self::assertSelectorExists('.no-search');
         self::assertCount(0, $crawler->filter('table.places-by-parish'), 'Nothing is searched before a commune is chosen');
         self::assertSame('10', $crawler->filter('#place-search-radius option[selected]')->attr('value'), 'The radius of the API by default');
@@ -281,7 +281,7 @@ final class AdminPlaceTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSame('Saint-Étienne (42000, 42100)', $crawler->filter('#place-search-commune option[selected]')->text());
-        self::assertSelectorTextContains('td.no-results', 'Aucune paroisse ni aucun lieu dans ce rayon.');
+        self::assertSelectorTextContains('td.no-results', 'Aucune paroisse ni aucune église dans ce rayon.');
         self::assertSelectorTextContains('.results-count', '0 paroisse(s) proposée(s).');
     }
 

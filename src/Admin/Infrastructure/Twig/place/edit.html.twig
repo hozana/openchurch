@@ -1,7 +1,7 @@
 {% extends '@EasyAdmin/page/content.html.twig' %}
 {% form_theme form with ['@EasyAdmin/crud/form_theme.html.twig'] only %}
 
-{% set title = placeName ?? 'Lieu sans nom' %}
+{% set title = placeName ?? 'Église sans nom' %}
 {% import '@admin/fields/macros.html.twig' as fields_macros %}
 
 {% block page_title title %}
@@ -17,7 +17,7 @@
 
 {% block main %}
     {% if isDeleted %}
-        <twig:ea:Alert variant="warning" class="deleted" title="Ce lieu est supprimé : ni l'API ni la recherche de paroisses proches ne le proposent.">
+        <twig:ea:Alert variant="warning" class="deleted" title="Cette église est supprimée : ni l'API ni la recherche de paroisses proches ne la proposent.">
             {% if deletionReason %}Motif : <span class="deletion-reason">{{ deletionReason }}</span>{% if deletionExplanation %} ({{ deletionExplanation }}){% endif %}.{% endif %}
         </twig:ea:Alert>
     {% endif %}
@@ -28,7 +28,7 @@
             Position retenue : {{ location.lat }}, {{ location.lon }}
             (<a href="https://www.openstreetmap.org/?mlat={{ location.lat }}&amp;mlon={{ location.lon }}#map=18/{{ location.lat }}/{{ location.lon }}" target="_blank" rel="noopener noreferrer" class="openstreetmap">voir sur OpenStreetMap</a>).
         {% else %}
-            <span class="no-location">Sans position : la recherche de paroisses proches ne trouve pas ce lieu.</span>
+            <span class="no-location">Sans position : la recherche de paroisses proches ne trouve pas cette église.</span>
         {% endif %}
     </p>
     <p class="text-muted">
@@ -55,15 +55,15 @@
     {% if deletionForm %}
         {% form_theme deletionForm with ['@EasyAdmin/crud/form_theme.html.twig'] only %}
         <section class="place-deletion mt-4">
-            <h2 class="h5">Supprimer ce lieu</h2>
+            <h2 class="h5">Supprimer cette église</h2>
             <p class="text-muted">
-                Le lieu disparaît des listes de l'API et de la recherche de paroisses proches ; ses valeurs sont conservées et la
-                synchro ne le fait pas revenir.
+                L'église disparaît des listes de l'API et de la recherche de paroisses proches ; ses valeurs sont conservées et la
+                synchro ne la fait pas revenir.
             </p>
             {{ form_start(deletionForm, {attr: {id: 'place-deletion-form', novalidate: 'novalidate'}}) }}
                 {{ form_widget(deletionForm) }}
                 <twig:ea:Button color="danger" icon="fa fa-trash" class="action-delete"
-                    onclick="return confirm('Supprimer ce lieu ? Les modifications non enregistrées de la page seront perdues.')">Supprimer</twig:ea:Button>
+                    onclick="return confirm('Supprimer cette église ? Les modifications non enregistrées de la page seront perdues.')">Supprimer</twig:ea:Button>
             {{ form_end(deletionForm) }}
         </section>
     {% endif %}

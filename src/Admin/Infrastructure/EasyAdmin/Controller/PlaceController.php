@@ -102,7 +102,7 @@ final class PlaceController extends AbstractController
         if ($form->isSubmitted() && $form->isValid()) {
             try {
                 $place = $this->fieldsEditor->create($this->adminUser(), self::toInputs($form, AdminPlaceFields::editable()));
-                $this->flash('success', 'Le lieu a été créé.');
+                $this->flash('success', "L'église a été créée.");
 
                 return $this->redirectToRoute('admin_place_edit', [
                     'id' => $place->id?->toRfc4122() ?? throw new LogicException('A created place has an id.'),
@@ -164,7 +164,7 @@ final class PlaceController extends AbstractController
                     $reason,
                     is_string($explanation) && '' !== $explanation ? $explanation : null,
                 );
-                $this->flash('success', 'Le lieu a été supprimé.');
+                $this->flash('success', "L'église a été supprimée.");
 
                 return $this->redirectToRoute('admin_place_edit', ['id' => $id] + self::listState($request));
             } catch (FieldsRejectedException $e) {

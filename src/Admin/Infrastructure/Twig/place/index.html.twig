@@ -2,11 +2,11 @@
 
 {% macro distance(km) %}{{ km < 1 ? (km * 1000)|round(-1) ~ ' m' : km|number_format(1, ',', ' ') ~ ' km' }}{% endmacro %}
 
-{% block page_title 'Lieux de culte' %}
-{% block content_title 'Lieux de culte' %}
+{% block page_title 'Églises' %}
+{% block content_title 'Églises' %}
 
 {% block page_actions %}
-    <twig:ea:Button htmlElement="a" href="{{ path('admin_place_new', listState) }}" color="primary" icon="fa fa-plus" class="action-new">Créer un lieu</twig:ea:Button>
+    <twig:ea:Button htmlElement="a" href="{{ path('admin_place_new', listState) }}" color="primary" icon="fa fa-plus" class="action-new">Créer une église</twig:ea:Button>
 {% endblock %}
 
 {% block main %}
@@ -40,16 +40,16 @@
     </form>
 
     {% if commune is null %}
-        <p class="text-muted no-search">Choisissez une ville : ses paroisses s'affichent dans l'ordre où l'API les propose, avec leurs lieux de culte dans le rayon.</p>
+        <p class="text-muted no-search">Choisissez une ville : ses paroisses s'affichent dans l'ordre où l'API les propose, avec leurs églises dans le rayon.</p>
     {% elseif result is not null %}
         {% if result.truncated %}
-            <twig:ea:Alert variant="warning" class="truncated">Trop de lieux dans ce rayon : les plus éloignés ne sont pas affichés. Réduisez le rayon.</twig:ea:Alert>
+            <twig:ea:Alert variant="warning" class="truncated">Trop d'églises dans ce rayon : les plus éloignées ne sont pas affichées. Réduisez le rayon.</twig:ea:Alert>
         {% endif %}
 
         <table class="table datagrid places-by-parish {{ result.parishes is empty and result.withoutParish is null ? 'datagrid-empty' }}">
             <thead>
                 <tr>
-                    <th>Lieu</th>
+                    <th>Église</th>
                     <th>Type</th>
                     <th>Distance</th>
                     <th><span class="visually-hidden">Actions</span></th>
@@ -76,9 +76,9 @@
                         <tr class="no-place">
                             <td colspan="4" class="text-muted">
                                 {% if group.distance is null %}
-                                    Aucun lieu dans le rayon : la paroisse est proposée d'après son code postal.
+                                    Aucune église dans le rayon : la paroisse est proposée d'après son code postal.
                                 {% else %}
-                                    Ses lieux dans le rayon ne sont pas affichés : ils viennent d'être modifiés, ou ils sont trop nombreux.
+                                    Ses églises dans le rayon ne sont pas affichées : elles viennent d'être modifiées, ou elles sont trop nombreuses.
                                 {% endif %}
                             </td>
                         </tr>
@@ -90,7 +90,7 @@
                     <tr class="parish table-light">
                         <th colspan="4" class="parish-name">
                             Sans paroisse
-                            <span class="fw-normal text-muted small">— lieux rattachés à aucune paroisse proposée</span>
+                            <span class="fw-normal text-muted small">— églises rattachées à aucune paroisse proposée</span>
                         </th>
                     </tr>
                     {% for place in result.withoutParish.places %}
@@ -98,7 +98,7 @@
                     {% endfor %}
                     {% if result.withoutParish.hiddenPlaceCount > 0 %}
                         <tr class="more-places">
-                            <td colspan="4" class="text-muted">Et {{ result.withoutParish.hiddenPlaceCount }} lieu(x) sans paroisse plus éloigné(s), non affiché(s).</td>
+                            <td colspan="4" class="text-muted">Et {{ result.withoutParish.hiddenPlaceCount }} église(s) sans paroisse plus éloignée(s), non affichée(s).</td>
                         </tr>
                     {% endif %}
                 </tbody>
@@ -106,7 +106,7 @@
             {% if result.parishes is empty and result.withoutParish is null %}
                 <tbody>
                     <tr>
-                        <td colspan="4" class="no-results">Aucune paroisse ni aucun lieu dans ce rayon.</td>
+                        <td colspan="4" class="no-results">Aucune paroisse ni aucune église dans ce rayon.</td>
                     </tr>
                 </tbody>
             {% endif %}
