@@ -1,0 +1,23 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+{% form_theme form with ['@EasyAdmin/crud/form_theme.html.twig'] only %}
+
+{% block page_title 'Nouvelle église' %}
+{% block content_title 'Nouvelle église' %}
+
+{% block page_actions %}
+    <twig:ea:Button htmlElement="a" href="{{ path('admin_place_index', listState) }}" icon="fa fa-arrow-left">Retour à la liste</twig:ea:Button>
+    <twig:ea:Button color="primary" form="place-fields-form" class="action-saveAndReturn">Créer</twig:ea:Button>
+{% endblock %}
+
+{% block main %}
+    <twig:ea:Alert>
+        Les valeurs saisies ici sont enregistrées au nom de l'agent <strong>{{ app.user.agent.name }}</strong>,
+        commun à tous les admins, avec la fiabilité maximale : elles priment sur les valeurs automatiques
+        (IA, scraper) que d'autres agents pourront ajouter. Comme les valeurs, les explications sont publiques :
+        l'API les expose. Sans latitude ni longitude, l'église n'est pas trouvée par la recherche de paroisses proches.
+    </twig:ea:Alert>
+
+    {{ form_start(form, {attr: {id: 'place-fields-form', novalidate: 'novalidate'}}) }}
+        {{ form_widget(form) }}
+    {{ form_end(form) }}
+{% endblock %}

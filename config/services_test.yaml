@@ -27,7 +27,3 @@ services:
       $path: "%kernel.project_dir%/tests/Admin/Fixtures/communes.php"
     # Replaced by failing stubs in some tests
     public: true
-
-  # Not used by a controller yet
-  App\Admin\Application\PlaceFieldsEditor:
-    public: true

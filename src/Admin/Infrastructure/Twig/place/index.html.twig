@@ -5,6 +5,10 @@
 {% block page_title 'Églises' %}
 {% block content_title 'Églises' %}
 
+{% block page_actions %}
+    <twig:ea:Button htmlElement="a" href="{{ path('admin_place_new', listState) }}" color="primary" icon="fa fa-plus" class="action-new">Créer une église</twig:ea:Button>
+{% endblock %}
+
 {% block main %}
     <form method="get" action="{{ path('admin_place_index') }}" class="row g-3 align-items-end mb-4" role="search">
         <div class="col-md-6">
@@ -125,6 +129,7 @@
         <td>{{ place.typeLabel ?? '—' }}</td>
         <td class="distance">{{ _self.distance(place.distance) }}</td>
         <td class="actions">
+            <twig:ea:Button htmlElement="a" href="{{ path('admin_place_edit', {id: place.id}|merge(listState)) }}" size="sm" variant="ghost" icon="fa fa-pen" class="action-edit">Éditer</twig:ea:Button>
         </td>
     </tr>
 {% endmacro %}
