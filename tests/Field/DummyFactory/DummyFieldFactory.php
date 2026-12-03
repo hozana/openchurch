@@ -2,7 +2,10 @@
 
 namespace App\Tests\Field\DummyFactory;
 
+use App\Agent\Domain\Model\Agent;
+use App\Field\Domain\Enum\FieldCommunity;
 use App\Field\Domain\Enum\FieldEngine;
+use App\Field\Domain\Enum\FieldPlace;
 use App\Field\Domain\Enum\FieldReliability;
 use App\Field\Domain\Model\Field;
 use App\Tests\Agent\DummyFactory\DummyAgentFactory;
@@ -43,6 +46,20 @@ final class DummyFieldFactory extends PersistentObjectFactory
             'name' => self::faker()->text(),
             'reliability' => FieldReliability::LOW,
         ];
+    }
+
+    /**
+     * A value of the agent, as a scraper gives it.
+     */
+    public static function scraped(Agent $agent, FieldCommunity|FieldPlace $name, mixed $value): Field
+    {
+        return self::createOne([
+            'name' => $name->value,
+            Field::getPropertyName($name) => $value,
+            'agent' => $agent,
+            'engine' => FieldEngine::SCRAPER,
+            'reliability' => FieldReliability::HIGH,
+        ]);
     }
 
     /**

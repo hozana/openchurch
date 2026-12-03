@@ -28,6 +28,9 @@ final class FieldValueNormalizerTest extends TestCase
         self::assertSame('Paroisse Saint-Pierre', FieldValueNormalizer::normalize('Paroisse Saint-Pierre'));
         self::assertSame(42, FieldValueNormalizer::normalize(42));
         self::assertSame(1.5, FieldValueNormalizer::normalize(1.5));
+        self::assertTrue(FieldValueNormalizer::normalize(true));
+        // Unlike an empty string, false is a value
+        self::assertFalse(FieldValueNormalizer::normalize(false));
     }
 
     public function testDatesBecomeStrings(): void

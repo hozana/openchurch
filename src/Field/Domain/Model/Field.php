@@ -85,6 +85,9 @@ class Field
     #[ORM\Column(type: 'date_immutable', nullable: true)]
     public ?DateTimeImmutable $dateVal = null;
 
+    #[ORM\Column(type: 'boolean', nullable: true)]
+    public ?bool $boolVal = null;
+
     #[ORM\ManyToOne(targetEntity: Community::class, inversedBy: 'fieldsAsCommunityVal')]
     public ?Community $communityVal = null;
 
@@ -149,7 +152,7 @@ class Field
     }
 
     /**
-     * @return string|int|float|DateTimeImmutable|Community|Place|array<int, Community|Place>
+     * @return string|int|float|bool|DateTimeImmutable|Community|Place|array<int, Community|Place>
      */
     #[Groups(['communities', 'places'])]
     #[SerializedName('value')]
@@ -161,6 +164,8 @@ class Field
             ?? $this->floatVal
             ?? $this->datetimeVal
             ?? $this->dateVal
+            // false is a value: unlike null, it doesn't fall through
+            ?? $this->boolVal
             ?? $this->communityVal
             // An empty collection is no value: fall through, so that a Place[] field doesn't read as an empty Community[]
             ?? ($this->communitiesVal->isEmpty() ? null : $this->communitiesVal->toArray())
@@ -211,6 +216,7 @@ class Field
                     Types::STRING => is_string($this->value),
                     Types::FLOAT => is_float($this->value),
                     Types::INTEGER => is_int($this->value),
+                    Types::BOOLEAN => is_bool($this->value),
                     Types::DATETIME_MUTABLE => is_string($this->value) && false !== DateTime::createFromFormat('Y-m-d H:i:s', $this->value),
                     Types::DATE_MUTABLE => is_string($this->value) && false !== DateTime::createFromFormat('Y-m-d', $this->value),
                     Types::DATETIME_IMMUTABLE => is_string($this->value) && false !== DateTime::createFromFormat('Y-m-d H:i:s', $this->value),
@@ -232,6 +238,18 @@ class Field
 
             if (is_string($this->value) && 'stringVal' === self::getPropertyName($enum) && mb_strlen($this->value) > self::STRING_MAX_LENGTH) {
                 $context->buildViolation(sprintf('Field %s cannot be longer than %d characters', $this->name, self::STRING_MAX_LENGTH))
+                    ->atPath('value')
+                    ->addViolation()
+                ;
+            }
+
+            $bound = match ($enum) {
+                FieldPlace::LATITUDE => Place::MAX_LATITUDE,
+                FieldPlace::LONGITUDE => Place::MAX_LONGITUDE,
+                default => null,
+            };
+            if (null !== $bound && is_float($this->value) && abs($this->value) > $bound) {
+                $context->buildViolation(sprintf('Field %s must be a number of degrees between -%d and %d', $this->name, $bound, $bound))
                     ->atPath('value')
                     ->addViolation()
                 ;
@@ -285,6 +303,7 @@ class Field
             Types::STRING, 'array' => 'stringVal',
             Types::FLOAT => 'floatVal',
             Types::INTEGER => 'intVal',
+            Types::BOOLEAN => 'boolVal',
             Types::DATETIME_MUTABLE => 'datetimeVal',
             Types::DATE_MUTABLE => 'dateVal',
             Types::DATETIME_IMMUTABLE => 'datetimeVal',
