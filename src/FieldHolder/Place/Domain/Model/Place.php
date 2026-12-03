@@ -4,7 +4,9 @@ namespace App\FieldHolder\Place\Domain\Model;
 
 use App\Field\Domain\Enum\FieldPlace;
 use App\Field\Domain\Model\Field;
+use App\FieldHolder\Community\Domain\Model\Community;
 use App\FieldHolder\FieldHolder;
+use App\FieldHolder\Place\Domain\Enum\PlaceState;
 use App\Shared\Infrastructure\Doctrine\Trait\DoctrineTimestampableTrait;
 use DateTimeImmutable;
 use Doctrine\Common\Collections\ArrayCollection;
@@ -22,6 +24,21 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 class Place extends FieldHolder
 {
     use DoctrineTimestampableTrait;
+
+    /** Validation group of the rules that only hold once all the fields of a write are applied */
+    public const string WRITE_GROUP = 'place_write';
+
+    /** The bounds of the coordinates, in degrees */
+    public const float MAX_LATITUDE = 90.0;
+
+    public const float MAX_LONGITUDE = 180.0;
+
+    /** The fields which can make a place a second parish church of a parish */
+    public const array PARISH_CHURCH_FIELDS = [
+        FieldPlace::IS_PARISH_CHURCH,
+        FieldPlace::PARENT_COMMUNITIES,
+        FieldPlace::STATE,
+    ];
 
     #[ORM\Id]
     #[ORM\Column(type: 'uuid', unique: true)]
@@ -86,6 +103,111 @@ class Place extends FieldHolder
                 ;
             }
         }
+    }
+
+    /**
+     * A parish has a single parish church, according to the retained values. Checked on writes only (see FieldService).
+     */
+    #[Assert\Callback(groups: [self::WRITE_GROUP])]
+    public function validateSingleParishChurch(ExecutionContextInterface $context, mixed $payload): void
+    {
+        foreach ($this->parishChurchConflicts() as [$community, $parishChurch]) {
+            $context->buildViolation(sprintf(
+                'Place %s is already the parish church of parish %s: a parish has a single parish church.',
+                $parishChurch->id?->toString(),
+                $community->id?->toString(),
+            ))
+                ->atPath('fields')
+                ->addViolation()
+            ;
+        }
+    }
+
+    /**
+     * The other parish churches of the parishes this place is the parish church of, along with their parish.
+     *
+     * @return list<array{Community, Place}>
+     */
+    private function parishChurchConflicts(): array
+    {
+        if (!$this->isParishChurch() || $this->isDeleted()) {
+            return [];
+        }
+
+        $conflicts = [];
+        foreach ($this->parentCommunities() as $community) {
+            if (!$community->isParish()) {
+                continue;
+            }
+
+            foreach (self::otherParishChurches($community, $this) as $parishChurch) {
+                $conflicts[] = [$community, $parishChurch];
+            }
+        }
+
+        return $conflicts;
+    }
+
+    /**
+     * The active places, other than $except, that the retained values make parish churches of the community.
+     *
+     * @return list<Place>
+     */
+    private static function otherParishChurches(Community $community, self $except): array
+    {
+        $seen = [];
+        $parishChurches = [];
+        // The fields linking places, or communities, to this one: the field of $except may not be among them yet
+        foreach ($community->fieldsAsCommunitiesVal as $field) {
+            $place = $field->place;
+            if (FieldPlace::PARENT_COMMUNITIES->value !== $field->name || !$place instanceof self || $place === $except || isset($seen[spl_object_id($place)])) {
+                continue;
+            }
+
+            $seen[spl_object_id($place)] = true;
+            // The field may come from an agent whose value isn't retained
+            if ($place->isParishChurch() && !$place->isDeleted() && in_array($community, $place->parentCommunities(), true)) {
+                $parishChurches[] = $place;
+            }
+        }
+
+        return $parishChurches;
+    }
+
+    /**
+     * The communities the place belongs to, according to the retained value.
+     *
+     * @return list<Community>
+     */
+    public function parentCommunities(): array
+    {
+        $value = $this->getMostTrustableFieldByName(FieldPlace::PARENT_COMMUNITIES)?->getValue();
+
+        return is_array($value) ? array_values(array_filter($value, static fn (Community|Place $item): bool => $item instanceof Community)) : [];
+    }
+
+    /**
+     * @return array{lat: float, lon: float}|null the retained position
+     */
+    public function location(): ?array
+    {
+        $latitude = $this->getMostTrustableFieldByName(FieldPlace::LATITUDE)?->getValue();
+        $longitude = $this->getMostTrustableFieldByName(FieldPlace::LONGITUDE)?->getValue();
+        if (!is_float($latitude) || !is_float($longitude)) {
+            return null;
+        }
+
+        return ['lat' => $latitude, 'lon' => $longitude];
+    }
+
+    public function isParishChurch(): bool
+    {
+        return true === $this->getMostTrustableFieldByName(FieldPlace::IS_PARISH_CHURCH)?->getValue();
+    }
+
+    public function isDeleted(): bool
+    {
+        return PlaceState::DELETED->value === $this->getMostTrustableFieldByName(FieldPlace::STATE)?->getValue();
     }
 
     public function addField(Field $field): static

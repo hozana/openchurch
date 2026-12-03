@@ -197,7 +197,7 @@ final class ParishController extends AbstractController
     }
 
     /**
-     * @param array<string, array{value: string|int|float|list<string>|null, explanation: ?string}> $data
+     * @param array<string, array{value: string|int|float|bool|list<string>|null, explanation: ?string}> $data
      */
     private function createFieldsForm(array $data, bool $requireName = false): FormInterface
     {
@@ -260,7 +260,7 @@ final class ParishController extends AbstractController
      *
      * @param list<FieldOverview> $fields
      *
-     * @return array<string, array{value: string|int|float|list<string>|null, explanation: ?string}>
+     * @return array<string, array{value: string|int|float|bool|list<string>|null, explanation: ?string}>
      */
     private static function formData(array $fields): array
     {

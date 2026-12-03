@@ -13,11 +13,11 @@ use Symfony\Component\Uid\Uuid;
 final readonly class AdminFieldInput
 {
     /**
-     * @param string|int|float|list<string>|null $value normalized value (see FieldValueNormalizer)
+     * @param string|int|float|bool|list<string>|null $value normalized value (see FieldValueNormalizer)
      */
     public function __construct(
         public FieldCommunity $name,
-        public string|int|float|array|null $value,
+        public string|int|float|bool|array|null $value,
         public ?string $explanation = null,
     ) {
     }
