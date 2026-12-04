@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\FieldHolder\Place\Infrastructure\Doctrine;
 
+use App\FieldHolder\Place\Domain\Enum\PlaceState;
 use App\FieldHolder\Place\Domain\Model\Place;
 use App\FieldHolder\Place\Domain\Repository\PlaceRepositoryInterface;
 use App\Shared\Infrastructure\Doctrine\DoctrineRepository;
@@ -72,6 +73,20 @@ final class DoctrinePlaceRepository extends DoctrineRepository implements PlaceR
         return $this->join('fields', 'communitiesVal', 'parentCommunities')
             ->addSelect('parentCommunities')
         ;
+    }
+
+    public function withActive(): static
+    {
+        return
+            $this->filter(static function (QueryBuilder $qb): void {
+                $qb->andWhere("
+                        NOT EXISTS (SELECT 1 FROM App\\Field\\Domain\\Model\\Field f_is_active
+                        WHERE f_is_active.place = place
+                        AND f_is_active.name = 'state' AND f_is_active.stringVal = :deleted)
+                    ")
+                    ->setParameter('deleted', PlaceState::DELETED->value)
+                ;
+            });
     }
 
     public function withWikidataId(?int $value): static
