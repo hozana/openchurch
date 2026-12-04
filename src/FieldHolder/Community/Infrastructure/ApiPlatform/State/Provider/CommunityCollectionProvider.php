@@ -8,8 +8,10 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\Pagination\Pagination;
 use ApiPlatform\State\ProviderInterface;
 use App\Field\Domain\Enum\FieldCommunity;
+use App\FieldHolder\Community\Application\NearbyParishSearch;
 use App\FieldHolder\Community\Domain\Enum\CommunityType;
 use App\FieldHolder\Community\Domain\Exception\CommunityTypeNotProvidedException;
+use App\FieldHolder\Community\Domain\Exception\InvalidNearbySearchException;
 use App\FieldHolder\Community\Domain\Repository\CommunityRepositoryInterface;
 use App\FieldHolder\Community\Domain\Service\SearchServiceInterface;
 use App\FieldHolder\Community\Infrastructure\ApiPlatform\Resource\CommunityResource;
@@ -24,10 +26,13 @@ use Symfony\Component\Uid\Uuid;
  */
 final readonly class CommunityCollectionProvider implements ProviderInterface
 {
+    private const string NEAR_USAGE = 'near takes a single value and requires type=parish, radius requires near; they cannot be combined with name, wikidataId, parentWikidataId or itemsPerPage=0';
+
     public function __construct(
         private Pagination $pagination,
         private CommunityRepositoryInterface $communityRepo,
         private SearchServiceInterface $searchService,
+        private NearbyParishSearch $nearbyParishSearch,
     ) {
     }
 
@@ -49,6 +54,29 @@ final readonly class CommunityCollectionProvider implements ProviderInterface
         if ($this->pagination->isEnabled($operation, $context)) {
             $page = $this->pagination->getPage($context);
             $itemsPerPage = $this->pagination->getLimit($operation, $context);
+        }
+
+        $near = $filters['near'] ?? null;
+        $radius = $filters['radius'] ?? null;
+        $distances = null;
+        if (null !== $near || null !== $radius) {
+            if (!is_string($near) || (null !== $radius && !is_string($radius)) || CommunityType::PARISH->value !== $type
+                || null !== $name || null !== $wikidataId || null !== $parentWikidataId || 0 === $itemsPerPage) {
+                throw new InvalidNearbySearchException(self::NEAR_USAGE);
+            }
+
+            $distances = $this->nearbyParishSearch->search(
+                $near,
+                $radius,
+                is_array($contactZipcodes) ? array_values(array_filter($contactZipcodes, is_string(...))) : [],
+            );
+            if ([] === $distances) {
+                return [];
+            }
+
+            // Nearest first, then the parishes of the zip codes
+            $entityIds = array_keys($distances);
+            $contactZipcodes = null;
         }
 
         $parentCommunity = null;
@@ -86,13 +114,13 @@ final readonly class CommunityCollectionProvider implements ProviderInterface
             ? $models->withPagination($page, $itemsPerPage)
             : $models->withoutPagination();
 
-        if (null === $name) {
+        if (null === $name && null === $distances) {
             $models = $models->sortByName();
         }
 
         $resources = [];
         foreach ($models as $model) {
-            $resources[] = CommunityResource::fromModel($model);
+            $resources[] = CommunityResource::fromModel($model, $distances[(string) $model->id?->toString()] ?? null);
         }
 
         if (($paginator = $models->paginator()) instanceof PaginatorInterface) {
