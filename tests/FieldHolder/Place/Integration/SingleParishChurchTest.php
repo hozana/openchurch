@@ -62,6 +62,7 @@ final class SingleParishChurchTest extends KernelTestCase
      * @param Closure(self): Place $place
      *
      * @dataProvider validPlaces
+     * @dataProvider validPlacesDespiteLessReliableValues
      */
     public function testValidPlaces(Closure $place): void
     {
@@ -92,7 +93,7 @@ final class SingleParishChurchTest extends KernelTestCase
         }];
         yield 'a deleted parish church' => [static function (self $test): Place {
             $parish = $test->community(CommunityType::PARISH);
-            $test->delete($test->place([$parish], isParishChurch: true));
+            self::delete($test->place([$parish], isParishChurch: true));
 
             return $test->place([$parish], isParishChurch: true);
         }];
@@ -100,10 +101,25 @@ final class SingleParishChurchTest extends KernelTestCase
             $parish = $test->community(CommunityType::PARISH);
             $test->place([$parish], isParishChurch: true);
             $deleted = $test->place([$parish], isParishChurch: true);
-            $test->delete($deleted);
+            self::delete($deleted);
 
             return $deleted;
         }];
+        yield 'the places of a diocese' => [static function (self $test): Place {
+            $diocese = $test->community(CommunityType::DIOCESE);
+            $test->place([$diocese], isParishChurch: true);
+
+            return $test->place([$diocese], isParishChurch: true);
+        }];
+    }
+
+    /**
+     * Only the most reliable values count, both for the parish church and for the parishes.
+     *
+     * @return iterable<string, array{Closure(self): Place}>
+     */
+    public static function validPlacesDespiteLessReliableValues(): iterable
+    {
         yield 'a parish church linked to the parish by a less reliable agent' => [static function (self $test): Place {
             $parish = $test->community(CommunityType::PARISH);
             $test->link($test->place([$test->community(CommunityType::PARISH)], isParishChurch: true), [$parish], FieldReliability::LOW);
@@ -135,12 +151,6 @@ final class SingleParishChurchTest extends KernelTestCase
             ]));
 
             return $place;
-        }];
-        yield 'the places of a diocese' => [static function (self $test): Place {
-            $diocese = $test->community(CommunityType::DIOCESE);
-            $test->place([$diocese], isParishChurch: true);
-
-            return $test->place([$diocese], isParishChurch: true);
         }];
     }
 
@@ -217,7 +227,7 @@ final class SingleParishChurchTest extends KernelTestCase
         }
     }
 
-    private function delete(Place $place): void
+    private static function delete(Place $place): void
     {
         $place->addField(DummyFieldFactory::new()->withoutPersisting()->create([
             'name' => FieldPlace::STATE->value,
