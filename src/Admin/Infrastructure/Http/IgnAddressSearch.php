@@ -62,38 +62,61 @@ final readonly class IgnAddressSearch implements AddressSearchInterface
      */
     private static function fromFeature(array $feature): ?Address
     {
-        $geometry = $feature['geometry'] ?? null;
         $properties = $feature['properties'] ?? null;
-        // GeoJSON points are [longitude, latitude]
-        [$longitude, $latitude] = is_array($geometry) && is_array($geometry['coordinates'] ?? null) ? $geometry['coordinates'] + [null, null] : [null, null];
-        if (!is_array($properties) || !is_numeric($latitude) || !is_numeric($longitude)) {
+        $position = self::position($feature['geometry'] ?? null);
+        if (!is_array($properties) || null === $position) {
             return null;
         }
 
-        if ('poi' === ($properties['_type'] ?? null)) {
-            $name = self::string($properties['toponym'] ?? null);
-            $postcodes = is_array($properties['postcode'] ?? null) ? $properties['postcode'] : [];
-            $cities = is_array($properties['city'] ?? null) ? $properties['city'] : [];
-            // The commune rather than its municipal arrondissement
-            $city = self::string(array_find($cities, static fn (mixed $city): bool => is_string($city) && 1 !== preg_match(self::ARRONDISSEMENT, $city)));
-            // Several zip codes are the commune's, not the place's
-            $zipcode = 1 === count($postcodes) ? self::string($postcodes[0] ?? null) : null;
+        return 'poi' === ($properties['_type'] ?? null)
+            ? self::fromNamedPlace($properties, ...$position)
+            : self::fromAddress($properties, ...$position);
+    }
 
-            // A commune has no city; the area named after it neither locates a church
-            if (null === $name || null === $city || $name === $city) {
-                return null;
-            }
+    /**
+     * @return array{float, float}|null latitude, longitude
+     */
+    private static function position(mixed $geometry): ?array
+    {
+        // GeoJSON points are [longitude, latitude]
+        [$longitude, $latitude] = is_array($geometry) && is_array($geometry['coordinates'] ?? null) ? $geometry['coordinates'] + [null, null] : [null, null];
 
-            return new Address($name.', '.trim("{$zipcode} {$city}"), (float) $latitude, (float) $longitude, null, $zipcode, $city);
+        return is_numeric($latitude) && is_numeric($longitude) ? [(float) $latitude, (float) $longitude] : null;
+    }
+
+    /**
+     * @param array<mixed> $properties the properties of a named place, which has no street
+     */
+    private static function fromNamedPlace(array $properties, float $latitude, float $longitude): ?Address
+    {
+        $name = self::string($properties['toponym'] ?? null);
+        $postcodes = is_array($properties['postcode'] ?? null) ? $properties['postcode'] : [];
+        $cities = is_array($properties['city'] ?? null) ? $properties['city'] : [];
+        // The commune rather than its municipal arrondissement
+        $city = self::string(array_find($cities, static fn (mixed $city): bool => is_string($city) && 1 !== preg_match(self::ARRONDISSEMENT, $city)));
+        // Several zip codes are the commune's, not the place's
+        $zipcode = 1 === count($postcodes) ? self::string($postcodes[0] ?? null) : null;
+
+        // A commune has no city; the area named after it neither locates a church
+        if (null === $name || null === $city || $name === $city) {
+            return null;
         }
 
+        return new Address($name.', '.trim("{$zipcode} {$city}"), $latitude, $longitude, null, $zipcode, $city);
+    }
+
+    /**
+     * @param array<mixed> $properties the properties of an address of the BAN
+     */
+    private static function fromAddress(array $properties, float $latitude, float $longitude): ?Address
+    {
         $label = self::string($properties['label'] ?? null);
 
-        // Same for a commune found by its name
+        // A commune found by its name doesn't locate a church either
         return null === $label || 'municipality' === ($properties['type'] ?? null) ? null : new Address(
             $label,
-            (float) $latitude,
-            (float) $longitude,
+            $latitude,
+            $longitude,
             self::string($properties['name'] ?? null),
             self::string($properties['postcode'] ?? null),
             self::string($properties['city'] ?? null),
