@@ -11,23 +11,21 @@ use App\FieldHolder\Place\Domain\Repository\PlaceRepositoryInterface;
 use App\Shared\Domain\Enum\SearchIndex;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 #[AsCommand('app:index:places')]
-class IndexPlacesCommand extends Command
+final readonly class IndexPlacesCommand
 {
     private const int BULK_SIZE = 100;
 
     public function __construct(
-        private readonly SearchHelperInterface $elasticHelper,
-        private readonly PlaceRepositoryInterface $placeRepo,
-        private readonly PlaceSearchIndexer $indexer,
+        private SearchHelperInterface $elasticHelper,
+        private PlaceRepositoryInterface $placeRepo,
+        private PlaceSearchIndexer $indexer,
     ) {
-        parent::__construct();
     }
 
-    protected function execute(InputInterface $input, OutputInterface $output): int
+    public function __invoke(OutputInterface $output): int
     {
         $output->writeln(sprintf('Deleting %s index...', SearchIndex::PLACE->value));
         $this->elasticHelper->deleteIndex(SearchIndex::PLACE);
