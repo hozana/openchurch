@@ -63,6 +63,8 @@ final class CommunityFieldsType extends AdminFieldsType
     {
         $name = FieldCommunity::from($name);
 
+        // Every editable field holding communities must be listed here: addValue() has no input for them, and
+        // CommunityFieldsTypeTest builds the form for every editable field
         return match ($name) {
             FieldCommunity::PARENT_COMMUNITY_ID => ['multiple' => false, 'url' => self::url($options, 'diocese_autocomplete_url'), 'help' => null, 'withParent' => false],
             FieldCommunity::REPLACES => ['multiple' => true, 'url' => self::url($options, 'parish_autocomplete_url'), 'help' => self::REPLACES_HELP, 'withParent' => true],

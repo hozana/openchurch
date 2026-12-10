@@ -34,6 +34,9 @@ abstract class AdminFieldsType extends AbstractType
 
     private const array LAST_INNER_ROW_ATTR = ['class' => 'pb-0'];
 
+    /**
+     * A subclass declaring its own constructor must call this one, which gets the labeler injected.
+     */
     public function __construct(
         private readonly CommunityLabeler $communityLabeler,
     ) {
@@ -113,16 +116,18 @@ abstract class AdminFieldsType extends AbstractType
     }
 
     /**
-     * @param list<Constraint> $constraints
+     * Adds a text input, limited to the length of a field value, and required if asked.
+     *
+     * @param list<Constraint> $constraints the constraints specific to the field, checked after the common ones
      */
     protected function addText(FormBuilderInterface $field, bool $required, array $constraints = []): void
     {
-        $constraints[] = new Length(max: Field::STRING_MAX_LENGTH);
+        $common = [new Length(max: Field::STRING_MAX_LENGTH)];
         if ($required) {
-            $constraints[] = new NotBlank(message: $this->requiredNameMessage());
+            $common[] = new NotBlank(message: $this->requiredNameMessage());
         }
 
-        $field->add('value', TextType::class, self::valueOptions($required) + ['constraints' => $constraints]);
+        $field->add('value', TextType::class, self::valueOptions($required) + ['constraints' => [...$common, ...$constraints]]);
     }
 
     /**
