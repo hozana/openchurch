@@ -4,3 +4,13 @@
 # rescan on every base image bump and drop the lines that became useless.
 #
 # No entry as of FrankenPHP 1.13.6 (Go 1.27.4): the scan is clean without any ignore.
+
+# Debian trixie packages, fixed upstream but not released in trixie (stable, trixie-security) as of 2026-12-10:
+# the fixed versions are only in trixie-proposed-updates, so the apt-get upgrade of the Dockerfile cannot install
+# them. Remove each line once the fixed version reaches trixie and a rebuild picks it up (check with
+# https://api.ftp-master.debian.org/madison?package=openssl+glibc&s=trixie,trixie-security).
+# openssl, libssl3t64, openssl-provider-legacy 3.5.9-1~deb13u1, fixed in 3.5.10-1~deb13u1
+CVE-2026-107494
+CVE-2026-124709
+# libc6, libc-bin 2.41-12+deb13u5, fixed in 2.41-12+deb13u6
+CVE-2026-136270
