@@ -13,10 +13,10 @@ use App\Field\Domain\Model\Field;
 final readonly class AdminFieldState
 {
     /**
-     * @param string|int|float|list<string>|null $value normalized value (see FieldValueNormalizer)
+     * @param string|int|float|bool|list<string>|null $value normalized value (see FieldValueNormalizer)
      */
     public function __construct(
-        public string|int|float|array|null $value,
+        public string|int|float|bool|array|null $value,
         public ?string $explanation,
     ) {
     }
@@ -34,10 +34,10 @@ final readonly class AdminFieldState
     /**
      * The order of related communities doesn't matter.
      *
-     * @param string|int|float|list<string>|null $a
-     * @param string|int|float|list<string>|null $b
+     * @param string|int|float|bool|list<string>|null $a
+     * @param string|int|float|bool|list<string>|null $b
      */
-    private static function sameValue(string|int|float|array|null $a, string|int|float|array|null $b): bool
+    private static function sameValue(string|int|float|bool|array|null $a, string|int|float|bool|array|null $b): bool
     {
         if (is_array($a) && is_array($b)) {
             sort($a);

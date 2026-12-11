@@ -4,6 +4,8 @@ namespace App\FieldHolder\Community\Domain\Model;
 
 use App\Field\Domain\Enum\FieldCommunity;
 use App\Field\Domain\Model\Field;
+use App\FieldHolder\Community\Domain\Enum\CommunityState;
+use App\FieldHolder\Community\Domain\Enum\CommunityType;
 use App\FieldHolder\FieldHolder;
 use App\Shared\Infrastructure\Doctrine\Trait\DoctrineTimestampableTrait;
 use DateTimeImmutable;
@@ -122,6 +124,16 @@ class Community extends FieldHolder implements Stringable
         }
 
         return $replacerIds;
+    }
+
+    public function isParish(): bool
+    {
+        return CommunityType::PARISH->value === $this->getMostTrustableFieldByName(FieldCommunity::TYPE)?->getValue();
+    }
+
+    public function isDeleted(): bool
+    {
+        return CommunityState::DELETED->value === $this->getMostTrustableFieldByName(FieldCommunity::STATE)?->getValue();
     }
 
     public function addField(Field $field): static
