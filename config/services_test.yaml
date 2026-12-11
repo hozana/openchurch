@@ -13,6 +13,8 @@ services:
       $elasticsearchHost: "%env(ELASTICSEARCH_IRI)%"
   App\FieldHolder\Community\Domain\Service\SearchServiceInterface:
     class: App\FieldHolder\Community\Infrastructure\ElasticSearch\OfficialElasticSearchService
+    # Replaced by failing stubs in some tests
+    public: true
 
   App\FieldHolder\Community\Infrastructure\ElasticSearch\OfficialElasticSearchHelper:
     arguments:
