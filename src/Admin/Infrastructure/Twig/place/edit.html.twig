@@ -1,0 +1,56 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+{% form_theme form with ['@EasyAdmin/crud/form_theme.html.twig'] only %}
+
+{% set title = placeName ?? 'Église sans nom' %}
+{% import '@admin/fields/macros.html.twig' as fields_macros %}
+
+{% block page_title title %}
+{% block content_title %}
+    {{ title }}
+    {% if typeLabel %}<twig:ea:Badge color="secondary" class="place-type">{{ typeLabel }}</twig:ea:Badge>{% endif %}
+{% endblock %}
+
+{% block page_actions %}
+    <twig:ea:Button htmlElement="a" href="{{ path('admin_place_index', listState) }}" icon="fa fa-arrow-left">Retour à la liste</twig:ea:Button>
+    <twig:ea:Button color="primary" form="place-fields-form" class="action-save">Enregistrer</twig:ea:Button>
+{% endblock %}
+
+{% block main %}
+    {% if isDeleted %}
+        <twig:ea:Alert variant="warning" class="deleted" title="Cette église est supprimée : ni l'API ni la recherche de paroisses proches ne la proposent.">
+            {% if deletionReason %}Motif : <span class="deletion-reason">{{ deletionReason }}</span>{% if deletionExplanation %} ({{ deletionExplanation }}){% endif %}.{% endif %}
+        </twig:ea:Alert>
+    {% endif %}
+
+    <p class="text-muted">
+        Identifiant : <code>{{ place.id }}</code>.
+        {% if location %}
+            Position retenue : {{ location.lat }}, {{ location.lon }}
+            (<a href="https://www.openstreetmap.org/?mlat={{ location.lat }}&amp;mlon={{ location.lon }}#map=18/{{ location.lat }}/{{ location.lon }}" target="_blank" rel="noopener noreferrer" class="openstreetmap">voir sur OpenStreetMap</a>).
+        {% else %}
+            <span class="no-location">Sans position : la recherche de paroisses proches ne trouve pas cette église.</span>
+        {% endif %}
+    </p>
+    <p class="text-muted">
+        Les valeurs saisies ici sont enregistrées au nom de l'agent <strong>{{ app.user.agent.name }}</strong>,
+        commun à tous les admins, avec la fiabilité maximale : elles priment sur les valeurs automatiques
+        (IA, scraper), qui restent conservées. Face à la valeur humaine de même fiabilité d'un autre agent,
+        la plus récente l'emporte.
+        Comme les valeurs, les explications sont publiques : l'API les expose.
+    </p>
+
+    {{ form_start(form, {attr: {id: 'place-fields-form', novalidate: 'novalidate'}}) }}
+        {% if not form.vars.valid %}
+            <twig:ea:Alert variant="danger" title="Rien n'a été enregistré.">
+                {{ form_errors(form) }}
+            </twig:ea:Alert>
+        {% endif %}
+
+        {{ fields_macros.table(fields, form, {
+            latitude: 'La longitude admin sera aussi supprimée. ',
+            longitude: 'La latitude admin sera aussi supprimée. ',
+        }) }}
+    {{ form_end(form) }}
+
+    {{ fields_macros.reset_forms(fields, 'admin_place_reset_field', {id: place.id}|merge(listState), resetCsrfTokenId) }}
+{% endblock %}

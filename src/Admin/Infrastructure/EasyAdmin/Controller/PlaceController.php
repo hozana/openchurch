@@ -4,20 +4,35 @@ declare(strict_types=1);
 
 namespace App\Admin\Infrastructure\EasyAdmin\Controller;
 
+use App\Admin\Application\AdminFieldInput;
+use App\Admin\Application\AdminPlaceFields;
+use App\Admin\Application\FieldOverview;
+use App\Admin\Application\FieldsRejectedException;
 use App\Admin\Application\NearbyPlacesSearch;
+use App\Admin\Application\PlaceFieldsEditor;
+use App\Admin\Application\PlaceFieldsOverview;
+use App\Admin\Application\PlaceLabeler;
 use App\Admin\Domain\Exception\CommunesUnavailableException;
 use App\Admin\Domain\Model\Commune;
 use App\Admin\Domain\Service\CommuneLoaderInterface;
+use App\Admin\Infrastructure\Symfony\Form\PlaceFieldsType;
+use App\Field\Domain\Enum\FieldPlace;
 use App\FieldHolder\Community\Application\NearbyParishSearch;
+use App\FieldHolder\Place\Domain\Model\Place;
+use App\FieldHolder\Place\Domain\Repository\PlaceRepositoryInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
 use Elastic\Elasticsearch\Exception\ElasticsearchException;
 use Elastic\Transport\Exception\TransportException;
+use LogicException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
+use Symfony\Component\Routing\Requirement\Requirement;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Component\Uid\Uuid;
 
 #[IsGranted('ROLE_ADMIN')]
 #[AdminRoute('/places', name: 'place')]
@@ -25,11 +40,16 @@ final class PlaceController extends AbstractController
 {
     use AdminFieldsControllerTrait;
 
+    private const string RESET_CSRF_TOKEN_ID = 'admin-reset-place-field';
+
     private const int AUTOCOMPLETE_SIZE = 20;
 
     public function __construct(
         private readonly CommuneLoaderInterface $communeLoader,
         private readonly NearbyPlacesSearch $nearbyPlacesSearch,
+        private readonly PlaceRepositoryInterface $placeRepo,
+        private readonly PlaceFieldsOverview $fieldsOverview,
+        private readonly PlaceFieldsEditor $fieldsEditor,
     ) {
     }
 
@@ -71,6 +91,92 @@ final class PlaceController extends AbstractController
         ]);
     }
 
+    #[AdminRoute('/new', name: 'new', options: ['methods' => ['GET', 'POST']])]
+    public function new(Request $request): Response
+    {
+        $form = $this->createFieldsForm([], requireName: true);
+        $form->handleRequest($request);
+
+        if ($form->isSubmitted() && $form->isValid()) {
+            try {
+                $place = $this->fieldsEditor->create($this->adminUser(), self::toInputs($form, AdminPlaceFields::editable()));
+                $this->flash('success', "L'église a été créée.");
+
+                return $this->redirectToRoute('admin_place_edit', [
+                    'id' => $place->id?->toRfc4122() ?? throw new LogicException('A created place has an id.'),
+                ] + self::listState($request));
+            } catch (FieldsRejectedException $e) {
+                self::addRejectionErrors($form, $e);
+            }
+        }
+
+        return $this->render('@admin/place/new.html.twig', [
+            'form' => $form->createView(),
+            'listState' => self::listState($request),
+        ], self::formResponse($form));
+    }
+
+    #[AdminRoute('/{id}/edit', name: 'edit', options: ['methods' => ['GET', 'POST'], 'requirements' => ['id' => Requirement::UUID]])]
+    public function edit(Request $request, string $id): Response
+    {
+        $place = $this->findPlace($id);
+        $fields = $this->fieldsOverview->build($place, $this->adminUser()->agent);
+        $form = $this->createFieldsForm(self::formData($fields));
+        $form->handleRequest($request);
+
+        if ($form->isSubmitted() && $form->isValid()) {
+            try {
+                $changes = $this->fieldsEditor->apply($place, $this->adminUser(), self::toInputs($form, AdminPlaceFields::editable()));
+                $this->flash(0 === $changes ? 'info' : 'success', 0 === $changes ? 'Aucune modification.' : sprintf('%d champ(s) enregistré(s).', $changes));
+
+                return $this->redirectToRoute('admin_place_edit', ['id' => $id] + self::listState($request));
+            } catch (FieldsRejectedException $e) {
+                self::addRejectionErrors($form, $e);
+
+                // The rejected changes were discarded: display the stored values next to the submitted ones
+                return $this->renderEdit($request, $this->findPlace($id), fieldsForm: $form);
+            }
+        }
+
+        return $this->renderEdit($request, $place, $fields, $form);
+    }
+
+    /**
+     * Resetting a coordinate resets the other one: the admin agent gives both, or none.
+     */
+    #[AdminRoute('/{id}/fields/{name}/reset', name: 'reset_field', options: ['methods' => ['POST'], 'requirements' => ['id' => Requirement::UUID]])]
+    public function resetField(Request $request, string $id, string $name): Response
+    {
+        if (!$this->isCsrfTokenValid(self::RESET_CSRF_TOKEN_ID, $request->request->getString('_token'))) {
+            throw $this->createAccessDeniedException('Invalid CSRF token.');
+        }
+
+        $fieldName = FieldPlace::tryFrom($name);
+        if (null === $fieldName || !AdminPlaceFields::isEditable($fieldName)) {
+            throw $this->createNotFoundException(sprintf('Field %s cannot be edited from the admin.', $name));
+        }
+
+        $names = AdminPlaceFields::resetTogether($fieldName);
+        $labels = implode(' » et « ', array_map(AdminPlaceFields::label(...), $names));
+        $several = count($names) > 1;
+        try {
+            $changes = $this->fieldsEditor->apply(
+                $this->findPlace($id),
+                $this->adminUser(),
+                array_map(static fn (FieldPlace $name): AdminFieldInput => new AdminFieldInput($name, null), $names),
+            );
+            if (0 === $changes) {
+                $this->flash('info', sprintf($several ? "Les champs « %s » n'avaient pas de valeur admin." : "Le champ « %s » n'avait pas de valeur admin.", $labels));
+            } else {
+                $this->flash('success', sprintf($several ? 'Les valeurs admin des champs « %s » ont été supprimées.' : 'La valeur admin du champ « %s » a été supprimée.', $labels));
+            }
+        } catch (FieldsRejectedException $e) {
+            $this->flash('danger', implode(' ', $e->errors));
+        }
+
+        return $this->redirectToRoute('admin_place_edit', ['id' => $id] + self::listState($request));
+    }
+
     /**
      * Autocomplete endpoint, in the format expected by the EasyAdmin autocomplete widget.
      */
@@ -90,6 +196,50 @@ final class PlaceController extends AbstractController
             ),
             'next_page' => null,
         ]);
+    }
+
+    /**
+     * The edit page, whose forms are the given ones or new ones: a rejected form displays its errors.
+     *
+     * @param list<FieldOverview>|null $fields the overview of the fields, built again if not given
+     */
+    private function renderEdit(Request $request, Place $place, ?array $fields = null, ?FormInterface $fieldsForm = null): Response
+    {
+        $agent = $this->adminUser()->agent;
+        $fields ??= $this->fieldsOverview->build($place, $agent);
+        $fieldsForm ??= $this->createFieldsForm(self::formData($fields));
+        $deletionReason = $place->getMostTrustableFieldByName(FieldPlace::DELETION_REASON);
+        $reasonValue = $deletionReason?->getValue();
+
+        return $this->render('@admin/place/edit.html.twig', [
+            'place' => $place,
+            'placeName' => PlaceLabeler::name($place),
+            'typeLabel' => PlaceLabeler::typeLabel($place),
+            'location' => $place->location(),
+            'isDeleted' => $place->isDeleted(),
+            'deletionReason' => is_string($reasonValue) ? AdminPlaceFields::choiceLabels(FieldPlace::DELETION_REASON)[$reasonValue] ?? $reasonValue : null,
+            'deletionExplanation' => $deletionReason?->explanation,
+            'fields' => $fields,
+            'form' => $fieldsForm->createView(),
+            'listState' => self::listState($request),
+            'resetCsrfTokenId' => self::RESET_CSRF_TOKEN_ID,
+        ], self::formResponse($fieldsForm));
+    }
+
+    /**
+     * @param array<string, array{value: string|int|float|bool|list<string>|null, explanation: ?string}> $data
+     */
+    private function createFieldsForm(array $data, bool $requireName = false): FormInterface
+    {
+        return $this->createForm(PlaceFieldsType::class, $data, [
+            'parish_autocomplete_url' => $this->generateUrl('admin_parish_search_communities', ['type' => 'parish']),
+            'require_name' => $requireName,
+        ]);
+    }
+
+    private function findPlace(string $id): Place
+    {
+        return $this->placeRepo->ofId(Uuid::fromString($id)) ?? throw $this->createNotFoundException(sprintf('Place %s not found.', $id));
     }
 
     /**
