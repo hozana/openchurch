@@ -6,6 +6,7 @@ namespace App\Admin\Application;
 
 use App\Field\Domain\Enum\FieldCommunity;
 use App\Field\Domain\Enum\FieldEngine;
+use App\Field\Domain\Enum\FieldPlace;
 use App\Field\Domain\Enum\FieldReliability;
 use App\Field\Domain\Model\Field;
 use Symfony\Component\Uid\Uuid;
@@ -16,7 +17,7 @@ final readonly class AdminFieldInput
      * @param string|int|float|bool|list<string>|null $value normalized value (see FieldValueNormalizer)
      */
     public function __construct(
-        public FieldCommunity $name,
+        public FieldCommunity|FieldPlace $name,
         public string|int|float|bool|array|null $value,
         public ?string $explanation = null,
     ) {
@@ -44,7 +45,7 @@ final readonly class AdminFieldInput
     }
 
     /**
-     * The ids of the related communities, in their canonical (lowercase) form and without duplicates.
+     * The ids of the related communities or places, in their canonical (lowercase) form and without duplicates.
      *
      * @return list<string>
      */

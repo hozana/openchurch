@@ -8,9 +8,9 @@ use App\Admin\Application\AdminCommunityFields;
 use App\Admin\Application\AdminFieldInput;
 use App\Admin\Application\CommunityFieldsEditor;
 use App\Admin\Application\CommunityFieldsOverview;
-use App\Admin\Application\CommunityFieldsRejectedException;
 use App\Admin\Application\CommunityLabeler;
 use App\Admin\Application\FieldOverview;
+use App\Admin\Application\FieldsRejectedException;
 use App\Admin\Application\ParishSearch;
 use App\Admin\Application\ParishSearchPage;
 use App\Admin\Domain\Model\AdminUser;
@@ -92,7 +92,7 @@ final class ParishController extends AbstractController
                 return $this->redirectToRoute('admin_parish_edit', [
                     'id' => $parish->id?->toRfc4122() ?? throw new LogicException('A created parish has an id.'),
                 ] + self::listState($request));
-            } catch (CommunityFieldsRejectedException $e) {
+            } catch (FieldsRejectedException $e) {
                 self::addRejectionErrors($form, $e);
             }
         }
@@ -117,7 +117,7 @@ final class ParishController extends AbstractController
                 $this->flash(0 === $changes ? 'info' : 'success', 0 === $changes ? 'Aucune modification.' : sprintf('%d champ(s) enregistré(s).', $changes));
 
                 return $this->redirectToRoute('admin_parish_edit', ['id' => $id] + self::listState($request));
-            } catch (CommunityFieldsRejectedException $e) {
+            } catch (FieldsRejectedException $e) {
                 self::addRejectionErrors($form, $e);
                 // The rejected changes were discarded: display the stored values next to the submitted ones
                 $parish = $this->findParish($id);
@@ -156,7 +156,7 @@ final class ParishController extends AbstractController
             } else {
                 $this->flash('success', sprintf('La valeur admin du champ « %s » a été supprimée.', $label));
             }
-        } catch (CommunityFieldsRejectedException $e) {
+        } catch (FieldsRejectedException $e) {
             $this->flash('danger', implode(' ', $e->errors));
         }
 
@@ -208,7 +208,7 @@ final class ParishController extends AbstractController
         ]);
     }
 
-    private static function addRejectionErrors(FormInterface $form, CommunityFieldsRejectedException $e): void
+    private static function addRejectionErrors(FormInterface $form, FieldsRejectedException $e): void
     {
         foreach ($e->errors as $error) {
             $form->addError(new FormError($error));
