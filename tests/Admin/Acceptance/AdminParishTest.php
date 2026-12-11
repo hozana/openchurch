@@ -401,7 +401,13 @@ final class AdminParishTest extends WebTestCase
         $this->client->submit($form);
         $crawler = $this->client->followRedirect();
 
-        self::assertStringContainsString('Les paroisses remplacées seront réactivées', (string) $crawler->filter('tr[data-field="replaces"] .action-reset')->attr('onclick'));
+        // The text of the confirmation is escaped for JavaScript
+        $confirmation = (string) preg_replace_callback(
+            '/\\\u([0-9A-F]{4})/',
+            static fn (array $match): string => mb_chr((int) hexdec($match[1])),
+            (string) $crawler->filter('tr[data-field="replaces"] .action-reset')->attr('onclick'),
+        );
+        self::assertStringContainsString('Les paroisses remplacées seront réactivées', $confirmation);
 
         $this->client->submit($crawler->filter('form#reset-replaces')->form());
         self::assertResponseRedirects($editUrl);
