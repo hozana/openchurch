@@ -1,0 +1,37 @@
+{#
+ # Fills the position, the address, the zip code, the city and the country of the form with the chosen address.
+ # has_location: whether the place already has a position, replaced after a confirmation only
+ #}
+<div class="mb-4">
+    <label for="place-address-search" class="form-label">Rechercher une adresse</label>
+    <select id="place-address-search" class="form-select" data-has-location="{{ has_location ? 1 : 0 }}"
+            data-ea-widget="ea-autocomplete"
+            {# The widget appends "&query=…" to the URL #}
+            data-ea-autocomplete-endpoint-url="{{ path('admin_place_search_addresses') }}?"
+            data-ea-i18n-no-results-found="Aucune adresse"
+            data-ea-i18n-no-more-results="Pas d'autre adresse"
+            data-ea-i18n-loading-more-results="Chargement…">
+        <option value="">Adresse ou nom de l'église, en France</option>
+    </select>
+    <div class="form-text">
+        Une adresse choisie remplit la position, la ville, le pays, le code postal (vidé s'il est inconnu) et l'adresse
+        si elle est connue : rien n'est enregistré avant de valider le formulaire.
+    </div>
+</div>
+<script>
+    document.getElementById('place-address-search').addEventListener('change', (event) => {
+        if ('' === event.target.value) {
+            return;
+        }
+        const input = (name) => document.querySelector(`[name="place_fields[${name}][value]"]`);
+        const hasLocation = '1' === event.target.dataset.hasLocation || ['latitude', 'longitude'].some((name) => input(name).value);
+        if (hasLocation && !confirm('Remplacer la position et l\'adresse actuelles ?')) {
+            // Else choosing the same address again would change nothing
+            event.target.tomselect.clear(true);
+            return;
+        }
+        for (const [name, value] of Object.entries(JSON.parse(event.target.value))) {
+            input(name).value = value ?? '';
+        }
+    });
+</script>
