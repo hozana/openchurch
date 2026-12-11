@@ -8,6 +8,8 @@ use App\Admin\Domain\Model\AdminUser;
 use App\Agent\Domain\Model\Agent;
 use App\Field\Domain\Enum\FieldPlace;
 use App\Field\Domain\Model\Field;
+use App\FieldHolder\Place\Domain\Enum\PlaceDeletionReason;
+use App\FieldHolder\Place\Domain\Enum\PlaceState;
 use App\FieldHolder\Place\Domain\Model\Place;
 use App\FieldHolder\Place\Domain\Repository\PlaceRepositoryInterface;
 use LogicException;
@@ -65,6 +67,31 @@ final readonly class PlaceFieldsEditor
         $this->writer->write($place, $agent, $payloads, $initialViolations);
 
         return $changes;
+    }
+
+    /**
+     * Soft deletion: the synchro, which finds the place by its Wikidata id, doesn't bring it back.
+     *
+     * @throws FieldsRejectedException
+     */
+    public function delete(Place $place, AdminUser $adminUser, PlaceDeletionReason $reason, ?string $explanation): void
+    {
+        if ($place->isDeleted()) {
+            throw new FieldsRejectedException(['Cette église est déjà supprimée.']);
+        }
+
+        $agent = $adminUser->agent;
+        $initialViolations = $this->writer->violationMessages($place);
+        [$payloads] = $this->writer->prepareChanges($place, $agent, [
+            new AdminFieldInput(FieldPlace::STATE, PlaceState::DELETED->value),
+            new AdminFieldInput(FieldPlace::DELETION_REASON, $reason->value, $explanation),
+        ]);
+        $this->writer->write($place, $agent, $payloads, $initialViolations, static function () use ($place): void {
+            // The admin agent already deletes it, but another agent's more recent value is retained
+            if (!$place->isDeleted()) {
+                throw new FieldsRejectedException(['La suppression admin existe déjà, mais un autre agent donne cette église comme active, plus récemment.']);
+            }
+        });
     }
 
     /**

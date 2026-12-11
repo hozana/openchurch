@@ -55,6 +55,7 @@ final readonly class PlaceCollectionProvider implements ProviderInterface
 
         $models = $this->placeRepo
             ->withParentCommunityId($parentCommunityId)
+            ->withActive()
         ;
 
         $models = null !== $page && null !== $itemsPerPage
