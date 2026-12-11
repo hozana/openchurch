@@ -59,6 +59,8 @@ services:
     class: App\FieldHolder\Community\Infrastructure\ElasticSearch\OfficialElasticSearchService
   App\FieldHolder\Community\Domain\Service\CityLoaderInterface:
     class: App\FieldHolder\Community\Infrastructure\File\FileCityLoader
+  App\Admin\Domain\Service\CommuneLoaderInterface:
+    class: App\Admin\Infrastructure\Http\GeoApiCommuneLoader
 
   App\FieldHolder\Community\Infrastructure\ElasticSearch\OfficialElasticSearchHelper:
     arguments:

@@ -33,6 +33,9 @@ To index communities (parishes and dioceses stored in the database), run from th
 
 To index places (the located places, searched by distance), run: `bin/console app:index:places`. Writes keep this index up to date, the synchro's included: the command is only needed to initialize it, or after a change of its mapping.
 
+### Communes
+The admin searches the places of worship around a commune. The communes (names, zip codes and positions of their centre) are downloaded from geo.api.gouv.fr on first use, into `var/cache/communes.php`. Their list changes a little each 1st of January: delete the file to download it again.
+
 ## API documentation
 
 Documentation is available at `/api/docs`:
