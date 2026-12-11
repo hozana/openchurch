@@ -20,6 +20,25 @@ interface SearchServiceInterface
      */
     public function searchParishes(string $text, ?string $dioceseId, int $limit, int $offset): SearchResult;
 
+    /**
+     * The parishes having a place within the radius, nearest first: the distance of a parish is the one of its nearest
+     * place. At most $limit parishes.
+     *
+     * @param float $radius in km
+     *
+     * @return list<NearbyParish>
+     */
+    public function searchNearbyParishes(float $latitude, float $longitude, float $radius, int $limit): array;
+
+    /**
+     * The places within the radius, nearest first. At most $limit places.
+     *
+     * @param float $radius in km
+     *
+     * @return list<NearbyPlace>
+     */
+    public function searchNearbyPlaces(float $latitude, float $longitude, float $radius, int $limit): array;
+
     public function findParish(string $id): ?Community;
 
     /**
