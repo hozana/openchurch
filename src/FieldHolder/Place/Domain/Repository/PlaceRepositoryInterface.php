@@ -20,9 +20,17 @@ interface PlaceRepositoryInterface extends RepositoryInterface
      */
     public function ofIds(array $ids): static;
 
+    /**
+     * @return list<Uuid>
+     */
+    public function ids(): array;
+
     public function add(Place $place): void;
 
     public function addSelectField(): static;
+
+    /** Also loads the communities the fields point to: requires addSelectField() */
+    public function addSelectParentCommunities(): static;
 
     // The filters below are optional: a null value leaves the query unchanged.
 

@@ -346,9 +346,7 @@ final class DoctrineFieldListenerTest extends KernelTestCase
     }
 
     /**
-     * FieldPlace::NAME and FieldCommunity::NAME share the same 'name' value, so this listener also
-     * fires for fields attached to a Place, where $field->community is null. Renaming a place must
-     * not blow up just because the community-oriented indexing has nothing to do.
+     * FieldPlace::NAME and FieldCommunity::NAME share the same 'name' value: renaming a place indexes no community.
      */
     public function testPostUpdateOnAPlaceNameDoesNotFail(): void
     {
